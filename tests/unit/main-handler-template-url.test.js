@@ -80,6 +80,19 @@ describe('Main handler template url', () => {
         expect(resolveTemplateUrl('global', '', 'https://example.com/fallback.yaml')).toBe(
             'https://example.com/fallback.yaml'
         );
+        expect(resolveTemplateUrl('', '', 'https://example.com/fallback.yaml')).toBe(
+            'https://example.com/fallback.yaml'
+        );
+        expect(resolveTemplateUrl(undefined, undefined, 'https://example.com/fallback.yaml')).toBe(
+            'https://example.com/fallback.yaml'
+        );
+        expect(
+            resolveTemplateUrl(
+                '',
+                'https://example.com/legacy.ini',
+                'https://example.com/fallback.yaml'
+            )
+        ).toBe('https://example.com/legacy.ini');
         expect(
             resolveTemplateUrl(
                 'preset',

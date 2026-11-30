@@ -213,6 +213,8 @@ export async function handleExternalProfilesRequest(
             linkId: generateId(),
             subscriptions: subscriptionIds,
             manualNodes: manualNodeIds,
+            transformConfigMode: 'global',
+            transformConfig: '',
             target: String(payload.target || 'clash').trim() || 'clash',
             sortIndex: Number.isFinite(Number(payload.sortIndex))
                 ? Number(payload.sortIndex)
@@ -272,10 +274,7 @@ export async function handleExternalProfilesRequest(
         };
         if (!String(updated.name || '').trim())
             return createExternalError('profile_name_required', 'Profile name is required', 400);
-        const aliasCheck = validateProfileCandidate(
-            await storageAdapter.getAllProfiles(),
-            updated
-        );
+        const aliasCheck = validateProfileCandidate(await storageAdapter.getAllProfiles(), updated);
         if (!aliasCheck.ok) {
             return createExternalError(
                 aliasCheck.code,

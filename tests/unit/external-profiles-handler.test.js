@@ -104,6 +104,12 @@ describe('external profiles and preview handlers', () => {
             subscriptionIds: ['sub-1'],
             manualNodeIds: ['node-1'],
         });
+        const storedProfiles = JSON.parse(await env.MISUB_KV.get('misub_profiles_v1'));
+        expect(storedProfiles[0]).toMatchObject({
+            name: 'Main',
+            transformConfigMode: 'global',
+            transformConfig: '',
+        });
 
         const invalid = await handleApiRequest(
             createRequest('/profiles', {
