@@ -123,6 +123,7 @@ export function useManualNodes(markDirty) {
     function addNode(node) {
         const normalizedNode = {
             ...node,
+            isManualNode: true,
             group: normalizeManualNodeGroupName(node.group),
         };
         if (!normalizedNode.name) {
