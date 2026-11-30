@@ -311,7 +311,7 @@ export function resolveTemplateUrl(mode, value, fallbackUrl = '') {
     }
     if (normalizedMode === 'preset' || normalizedMode === 'custom') return normalizedValue;
 
-    return normalizedValue;
+    return normalizedValue || normalizedFallback;
 }
 
 export function resolveTemplateSource(value) {
