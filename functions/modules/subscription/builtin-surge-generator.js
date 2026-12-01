@@ -3,8 +3,8 @@
  * 不依赖外部 SubConverter，直接将节点 URL 转换为 Surge 配置
  * 严格遵循 Surge 官方文档 https://manual.nssurge.com/policy/proxy.html
  *
- * 支持协议：SS、VMess、Trojan、Snell、TUIC、Hysteria2、AnyTLS、WireGuard、HTTP(S)、SOCKS5
- * 注意：Surge 不支持 VLESS 协议，VLESS 节点会被跳过
+ * 支持协议：SS、VMess、VLESS、Trojan、Snell、TUIC、Hysteria2、AnyTLS、WireGuard、HTTP(S)、SOCKS5
+ * 注意：VLESS 需 Surge iOS 6.0.0+ / Mac 6.12.0+
  */
 
 import { urlToClashProxy, urlsToClashProxies } from '../../utils/url-to-clash.js';
@@ -74,7 +74,6 @@ function clashProxyToSurgeResult(proxy) {
 
     const name = sanitizeNodeName(proxy.name);
     const type = (proxy.type || '').toLowerCase();
-    if (type === 'vless') return null;
 
     const server = proxy.server;
     const port = proxy.port;
@@ -137,6 +136,46 @@ function clashProxyToSurgeResult(proxy) {
             parts.push('vmess-aead=true');
         }
         // TLS 通用参数
+        appendTlsParams(parts, proxy);
+    } else if (type === 'vless') {
+        // 格式: name = vless, server, port, username=uuid, ... (Surge iOS 6.0.0+ / Mac 6.12.0+)
+        parts.push(`${name} = vless`);
+        parts.push(server);
+        parts.push(String(port));
+        parts.push(`username=${proxy.uuid || ''}`);
+        if (proxy.flow) {
+            parts.push(`flow=${proxy.flow}`);
+        }
+        if (proxy.encryption && proxy.encryption !== 'none') {
+            parts.push(`encryption=${surgeQuote(proxy.encryption)}`);
+        }
+        const realityOpts = proxy['reality-opts'] || proxy.realityOpts;
+        const hasReality = Boolean(realityOpts?.['public-key']);
+        if (hasReality) {
+            parts.push(`reality-public-key=${realityOpts['public-key']}`);
+            if (realityOpts['short-id']) {
+                parts.push(`reality-short-id=${realityOpts['short-id']}`);
+            }
+        } else if (proxy.tls) {
+            parts.push('tls=true');
+        }
+        if (proxy.network === 'ws') {
+            parts.push('ws=true');
+            const wsOpts = proxy['ws-opts'] || proxy.wsOpts;
+            if (wsOpts?.path) parts.push(`ws-path=${wsOpts.path}`);
+            if (wsOpts?.headers?.Host) parts.push(`ws-headers=Host:${wsOpts.headers.Host}`);
+        } else if (proxy.network === 'grpc') {
+            parts.push('grpc=true');
+            const grpcOpts = proxy['grpc-opts'] || proxy.grpcOpts;
+            if (grpcOpts?.['grpc-service-name']) {
+                parts.push(`grpc-service-name=${grpcOpts['grpc-service-name']}`);
+            }
+        } else if (proxy.network === 'xhttp') {
+            parts.push('xhttp=true');
+            const xhttpOpts = proxy['xhttp-opts'] || proxy.xhttpOpts;
+            if (xhttpOpts?.path) parts.push(`xhttp-path=${xhttpOpts.path}`);
+            if (xhttpOpts?.host) parts.push(`xhttp-host=${xhttpOpts.host}`);
+        }
         appendTlsParams(parts, proxy);
     } else if (type === 'trojan') {
         // 格式: name = trojan, server, port, password=xxx
