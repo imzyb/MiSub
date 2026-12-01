@@ -18,10 +18,10 @@ export function useSubscriptions(markDirty) {
     // Rename the store ref to avoid confusion, as it contains ALL items
     const { subscriptions: allSubscriptions } = storeToRefs(dataStore);
 
-    // Filtered computed property: Only http/https links are "Subscriptions"
+    // Filtered computed property: Only http/https links that are not manual proxy nodes are "Subscriptions"
     const subscriptions = computed(() => {
         return (allSubscriptions.value || []).filter(
-            (sub) => sub.url && /^https?:\/\//.test(sub.url)
+            (sub) => sub.url && /^https?:\/\//.test(sub.url) && sub.isManualNode !== true
         );
     });
 
