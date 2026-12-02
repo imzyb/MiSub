@@ -97,7 +97,7 @@ function opFilter(nodes, params) {
 /**
  * Rename Operator
  */
-function opRename(nodes, params) {
+function opRename(nodes, params, context = {}) {
     if (!params) return nodes;
     const { regex, template } = params;
     let result = [...nodes];
@@ -109,6 +109,12 @@ function opRename(nodes, params) {
                 const enriched = NodeUtils.ensureRegionInfo(r, true);
                 const vars = {
                     name: r.name,
+                    subName:
+                        context?.subName ||
+                        r.subName ||
+                        r.subscriptionName ||
+                        r.metadata?.subscriptionName ||
+                        '',
                     protocol: r.protocol,
                     region: enriched.region,
                     regionZh: enriched.regionZh,
@@ -164,6 +170,12 @@ function opRename(nodes, params) {
 
             const vars = {
                 name: r.name,
+                subName:
+                    context?.subName ||
+                    r.subName ||
+                    r.subscriptionName ||
+                    r.metadata?.subscriptionName ||
+                    '',
                 protocol: r.protocol,
                 region: enriched.region,
                 regionZh: enriched.regionZh,
@@ -286,7 +298,7 @@ export async function runOperatorChain(nodeUrls, operators, context = {}) {
                 records = opFilter(records, params);
                 break;
             case 'rename':
-                records = opRename(records, params);
+                records = opRename(records, params, enrichedContext);
                 break;
             case 'script':
                 records = await opScript(records, params, enrichedContext);

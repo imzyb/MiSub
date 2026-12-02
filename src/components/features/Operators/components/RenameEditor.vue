@@ -256,6 +256,7 @@
                             <button
                                 v-for="tag in [
                                     '{name}',
+                                    '{subName}',
                                     '{protocol}',
                                     '{regionZh}',
                                     '{region}',

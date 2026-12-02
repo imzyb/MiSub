@@ -109,6 +109,7 @@
         '{region}',
         '{protocol}',
         '{name}',
+        '{subName}',
         '{index}',
         '{index:2}',
         '{index:3}',
@@ -119,10 +120,38 @@
 
     // ---- 前端预览：用示例节点复刻后端 renderTemplate 的行为 ----
     const samples = [
-        { name: '香港01节点', regionZh: '香港', region: 'HK', emoji: '🇭🇰', protocol: 'vmess' },
-        { name: '香港专线B', regionZh: '香港', region: 'HK', emoji: '🇭🇰', protocol: 'trojan' },
-        { name: 'Japan-Tokyo-1', regionZh: '日本', region: 'JP', emoji: '🇯🇵', protocol: 'vless' },
-        { name: 'US 洛杉矶 03', regionZh: '美国', region: 'US', emoji: '🇺🇸', protocol: 'ss' },
+        {
+            name: '香港01节点',
+            subName: 'DemoSub',
+            regionZh: '香港',
+            region: 'HK',
+            emoji: '🇭🇰',
+            protocol: 'vmess',
+        },
+        {
+            name: '香港专线B',
+            subName: 'DemoSub',
+            regionZh: '香港',
+            region: 'HK',
+            emoji: '🇭🇰',
+            protocol: 'trojan',
+        },
+        {
+            name: 'Japan-Tokyo-1',
+            subName: 'DemoSub',
+            regionZh: '日本',
+            region: 'JP',
+            emoji: '🇯🇵',
+            protocol: 'vless',
+        },
+        {
+            name: 'US 洛杉矶 03',
+            subName: 'DemoSub',
+            regionZh: '美国',
+            region: 'US',
+            emoji: '🇺🇸',
+            protocol: 'ss',
+        },
     ];
 
     const renderName = (tpl, vars) =>
