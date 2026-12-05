@@ -1,7 +1,20 @@
 <script setup>
     import Switch from '../../ui/Switch.vue';
-    import { computed } from 'vue';
+    import { computed, ref, watch } from 'vue';
     import { useI18n } from '../../../i18n/index.js';
+
+    const UA_PRESETS = [
+        '',
+        'MiSub',
+        'clash-verge/v2.4.3',
+        'clash.meta',
+        'v2rayN/7.23',
+        'Shadowrocket/1.9.0',
+        'Happ/2.0.0',
+        'INCY/1.0.0',
+        'Mozilla/5.0',
+    ];
+    const CUSTOM_UA_OPTION = '__custom__';
 
     const { t } = useI18n();
 
@@ -23,6 +36,44 @@
         },
     });
 
+    const customUaMode = ref(false);
+
+    watch(
+        () => props.editingSubscription?.customUserAgent,
+        (ua) => {
+            if (ua && !UA_PRESETS.includes(ua)) {
+                customUaMode.value = true;
+            }
+        },
+        { immediate: true }
+    );
+
+    const selectedUaPreset = computed({
+        get: () => {
+            const ua = props.editingSubscription?.customUserAgent || '';
+            if (customUaMode.value && !UA_PRESETS.includes(ua)) {
+                return CUSTOM_UA_OPTION;
+            }
+            if (customUaMode.value && ua === '') {
+                return CUSTOM_UA_OPTION;
+            }
+            return UA_PRESETS.includes(ua) ? ua : CUSTOM_UA_OPTION;
+        },
+        set: (value) => {
+            if (!props.editingSubscription) return;
+            if (value === CUSTOM_UA_OPTION) {
+                customUaMode.value = true;
+                return;
+            }
+            customUaMode.value = false;
+            props.editingSubscription.customUserAgent = value;
+        },
+    });
+
+    const showCustomUaInput = computed(
+        () => customUaMode.value || Boolean(props.editingSubscription?.customUserAgent)
+    );
+
     // 开关文案是「禁用自动更新」：勾选 = autoUpdate false。
     // 存量订阅没有该字段，缺省视为启用自动更新，所以开关默认关闭。
     const autoUpdateDisabled = computed({
@@ -43,7 +94,7 @@
         </label>
         <select
             id="sub-edit-ua"
-            v-model="editingSubscription.customUserAgent"
+            v-model="selectedUaPreset"
             class="mt-1 block w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 misub-radius-md dark:text-white"
         >
             <option value="">{{ t('subscriptions.defaultUa') }}</option>
@@ -52,8 +103,22 @@
             <option value="clash.meta">Clash Meta</option>
             <option value="v2rayN/7.23">v2rayN</option>
             <option value="Shadowrocket/1.9.0">Shadowrocket</option>
+            <option value="Happ/2.0.0">Happ</option>
+            <option value="INCY/1.0.0">INCY</option>
             <option value="Mozilla/5.0">Mozilla</option>
+            <option value="__custom__">{{ t('subscriptions.customUaOption') }}</option>
         </select>
+        <input
+            v-if="showCustomUaInput"
+            id="sub-edit-ua-custom"
+            v-model.trim="editingSubscription.customUserAgent"
+            type="text"
+            :placeholder="t('subscriptions.customUaPlaceholder')"
+            class="mt-2 block w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 misub-radius-md dark:text-white font-mono text-sm"
+        />
+        <p v-if="showCustomUaInput" class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            {{ t('subscriptions.customUaHint') }}
+        </p>
         <p
             v-if="editingSubscription.customUserAgent"
             class="text-xs text-gray-500 dark:text-gray-400 mt-1"
