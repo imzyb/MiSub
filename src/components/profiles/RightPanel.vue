@@ -212,7 +212,7 @@
                 <input
                     v-else
                     type="text"
-                    :value="subLink"
+                    :value="qrLink"
                     readonly
                     class="w-full min-h-12 text-sm text-gray-600 dark:text-gray-300 bg-gray-100/80 dark:bg-gray-800/60 misub-radius-lg pl-3 pr-24 py-3 border border-gray-200/70 dark:border-white/10 focus-visible:outline-hidden focus-visible:ring-2 font-mono input-enhanced focus-visible:ring-primary-500"
                     :aria-label="t('dashboard.linkCard.linkField')"
@@ -255,7 +255,7 @@
                     </button>
                     <CopyButton
                         variant="icon"
-                        :value="isLinkValid ? subLink : ''"
+                        :value="isLinkValid ? qrLink : ''"
                         :disabled="!isLinkValid"
                         :title="t('dashboard.linkCard.copyLink')"
                         class="h-11 w-11"
