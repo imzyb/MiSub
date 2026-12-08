@@ -367,6 +367,18 @@ export function generateBuiltinSingboxConfig(nodeList, options = {}) {
         ...Object.values(ruleSetsMap).filter((ruleSet) => ruleSet.tag !== SINGBOX_CN_RULE_SET),
     ];
 
+    const dnsConfig = buildSingboxDnsConfig(options.customDnsOverride || '', {
+        mode: options.dnsMode,
+        proxyGroup: DNS_PROXY_GROUP,
+    });
+
+    // 国内 DNS 服务器 IP 直连（DNS 本身不再 detour 到 DIRECT，见 safe-dns.js），
+    // 保证国内域名解析走直连、不经过代理。
+    const domesticDnsIps = (dnsConfig.servers || [])
+        .filter((s) => String(s.tag || '').startsWith('dns-cn-'))
+        .map((s) => s.server)
+        .filter(Boolean);
+
     // 转换路由规则：将中间对象映射为 Sing-Box 语法
     // （首条为域名嗅探；国内域名直连由规则集内的 RULE-SET,CN_DOMAIN/DOMAIN-SUFFIX,cn
     // 在 GEOIP 之前承载，不再在末尾追加兜底 .cn 规则，保证与其它平台的分流顺序一致）
@@ -376,17 +388,15 @@ export function generateBuiltinSingboxConfig(nodeList, options = {}) {
             ip_cidr: ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'],
             outbound: 'DIRECT',
         },
+        ...(domesticDnsIps.length
+            ? [{ ip_cidr: domesticDnsIps.map((ip) => `${ip}/32`), outbound: 'DIRECT' }]
+            : []),
         { domain_suffix: ['localhost'], outbound: 'DIRECT' },
         ...rawRules.map((r) => {
             if (r.type === 'rule_set') return { rule_set: [r.tag], outbound: r.outbound };
             return r; // 已经是 Sing-Box 格式的普通规则
         }),
     ];
-
-    const dnsConfig = buildSingboxDnsConfig(options.customDnsOverride || '', {
-        mode: options.dnsMode,
-        proxyGroup: DNS_PROXY_GROUP,
-    });
 
     const config = {
         log: { level: 'info' },

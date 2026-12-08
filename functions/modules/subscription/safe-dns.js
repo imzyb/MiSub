@@ -255,7 +255,11 @@ function parseSingboxResolver(value, tag, detour) {
     const type = parsed.protocol.slice(0, -1);
     const server = parsed.hostname.replace(/^\[|\]$/g, '');
     const serverPort = Number(parsed.port) || (type === 'https' ? 443 : type === 'tls' ? 853 : 53);
-    const result = { tag, type, server, server_port: serverPort, detour };
+    const result = { tag, type, server, server_port: serverPort };
+    // detour 为空时不写该字段。国内 DNS 不能 detour 到裸 DIRECT 出站，
+    // sing-box 启动会报 "detour to an empty direct outbound makes no sense"，
+    // 改由路由规则把国内 DNS 服务器 IP 直连。
+    if (detour) result.detour = detour;
     if (type === 'https') result.path = parsed.pathname || '/dns-query';
     if (type === 'tls') result.tls = { enabled: true, server_name: server };
     return result;
@@ -266,7 +270,8 @@ export function buildSingboxDnsConfig(raw, options = {}) {
     const proxyGroup = String(options.proxyGroup || DNS_PROXY_GROUP);
     const foreign = policy.mode === DNS_MODES.POLLUTED ? policy.polluted : policy.foreign;
     const domesticServers = policy.domestic.map((value, index) =>
-        parseSingboxResolver(value, `dns-cn-${index + 1}`, 'DIRECT')
+        // 国内 DNS 不写 detour（见 parseSingboxResolver 注释），由路由规则把它们的 IP 直连。
+        parseSingboxResolver(value, `dns-cn-${index + 1}`)
     );
     const foreignServers = foreign.map((value, index) =>
         parseSingboxResolver(value, `dns-foreign-${index + 1}`, proxyGroup)
