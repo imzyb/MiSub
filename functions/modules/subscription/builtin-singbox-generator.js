@@ -86,20 +86,23 @@ function buildOutbound(proxy) {
                 outbound.tls.insecure = true;
             }
         }
-        outbound.transport = {
-            type: proxy.network === 'ws' ? 'ws' : 'tcp',
-        };
-        if (proxy['ws-opts']?.path || proxy.wsOpts?.path) {
-            outbound.transport.path = proxy['ws-opts']?.path || proxy.wsOpts?.path;
+        // sing-box 不接受 transport.type 为 'tcp'（TCP 是默认传输，必须省略 transport 字段），
+        // 否则会报 "unknown transport type: tcp"，导致整个订阅无法导入。
+        if (proxy.network === 'ws') {
+            outbound.transport = { type: 'ws' };
+            if (proxy['ws-opts']?.path || proxy.wsOpts?.path) {
+                outbound.transport.path = proxy['ws-opts']?.path || proxy.wsOpts?.path;
+            }
+            const host = proxy['ws-opts']?.headers?.Host || proxy.wsOpts?.headers?.Host;
+            if (host) outbound.transport.headers = { Host: host };
         }
-        const host = proxy['ws-opts']?.headers?.Host || proxy.wsOpts?.headers?.Host;
-        if (host) outbound.transport.headers = { Host: host };
     } else if (type === 'vless') {
         outbound.type = 'vless';
         outbound.server = server;
         outbound.server_port = port;
         outbound.uuid = proxy.uuid || '';
-        if (proxy.network) {
+        // 同上：network 为 'tcp' 时必须省略 transport，否则 sing-box 会报 unknown transport type: tcp。
+        if (proxy.network && proxy.network !== 'tcp') {
             outbound.transport = { type: proxy.network };
             if (proxy.network === 'ws') {
                 const wsOpts = proxy['ws-opts'] || proxy.wsOpts;
