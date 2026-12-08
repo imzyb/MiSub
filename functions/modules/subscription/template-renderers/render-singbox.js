@@ -352,7 +352,8 @@ function buildRuleSets(rules, { isChinaClient = false } = {}) {
             format: detectRuleSetFormat(rule.value),
             url: pinRemoteRuleUrl(rule.value, { isChinaClient }),
             update_interval: '24h',
-            download_detour: DNS_PROXY_GROUP,
+            // sing-box 1.14.0 起 download_detour 已弃用（1.16.0 移除），改用 http_client。
+            http_client: { detour: DNS_PROXY_GROUP },
         }));
 
     const implicitRuleSets = [];
@@ -378,7 +379,8 @@ function buildRuleSets(rules, { isChinaClient = false } = {}) {
                                   `https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-${value}.srs`
                               ),
                     update_interval: '24h',
-                    download_detour: DNS_PROXY_GROUP,
+                    // sing-box 1.14.0 起 download_detour 已弃用（1.16.0 移除），改用 http_client。
+                    http_client: { detour: DNS_PROXY_GROUP },
                 });
             }
         }

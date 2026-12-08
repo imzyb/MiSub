@@ -103,6 +103,25 @@
         return `${baseUrl}?${formatKey}`;
     });
 
+    // 二维码用的链接。sing-box 官方 App 的扫码只认 sing-box://import-remote-profile
+    // 这种深链（见 sing-box 客户端规范与 libbox 的 GenerateRemoteProfileImportLink），
+    // 普通 https 订阅地址扫码会被拒（"Not a valid sing-box remote profile URI"）。
+    // 注意：sing-box:// 深链只有官方 sing-box App（SFA/SFM）会处理，
+    // 其它用 sing-box 内核的客户端（Hiddify、Karing 等）并不认这个 scheme，
+    // 它们仍用普通 https 订阅地址。所以只在格式选了 Sing-Box 时转成深链，
+    // 其它格式保持原样，避免把其它客户端的扫码也搞坏。
+    const qrLink = computed(() => {
+        if (selectedFormat.value !== 'Sing-Box' || !isLinkValid.value) {
+            return subLink.value;
+        }
+        const profileName =
+            selectedId.value === 'default'
+                ? 'MiSub'
+                : (props.profiles || []).find((p) => getProfileShareIdentifier(p) === selectedId.value)
+                      ?.name || 'MiSub';
+        return `sing-box://import-remote-profile?url=${encodeURIComponent(subLink.value)}#${encodeURIComponent(profileName)}`;
+    });
+
 </script>
 
 <template>
@@ -193,7 +212,7 @@
                 <input
                     v-else
                     type="text"
-                    :value="subLink"
+                    :value="qrLink"
                     readonly
                     class="w-full min-h-12 text-sm text-gray-600 dark:text-gray-300 bg-gray-100/80 dark:bg-gray-800/60 misub-radius-lg pl-3 pr-24 py-3 border border-gray-200/70 dark:border-white/10 focus-visible:outline-hidden focus-visible:ring-2 font-mono input-enhanced focus-visible:ring-primary-500"
                     :aria-label="t('dashboard.linkCard.linkField')"
@@ -203,7 +222,7 @@
                     class="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1"
                 >
                     <button
-                        @click="$emit('qrcode', subLink, t('dashboard.linkCard.qrTitle'))"
+                        @click="$emit('qrcode', qrLink, t('dashboard.linkCard.qrTitle'))"
                         :disabled="!isLinkValid"
                         class="flex h-11 w-11 items-center justify-center misub-radius-md text-gray-500 dark:text-gray-400 transition-colors duration-200"
                         :class="
@@ -236,7 +255,7 @@
                     </button>
                     <CopyButton
                         variant="icon"
-                        :value="isLinkValid ? subLink : ''"
+                        :value="isLinkValid ? qrLink : ''"
                         :disabled="!isLinkValid"
                         :title="t('dashboard.linkCard.copyLink')"
                         class="h-11 w-11"

@@ -86,20 +86,23 @@ function buildOutbound(proxy) {
                 outbound.tls.insecure = true;
             }
         }
-        outbound.transport = {
-            type: proxy.network === 'ws' ? 'ws' : 'tcp',
-        };
-        if (proxy['ws-opts']?.path || proxy.wsOpts?.path) {
-            outbound.transport.path = proxy['ws-opts']?.path || proxy.wsOpts?.path;
+        // sing-box 不接受 transport.type 为 'tcp'（TCP 是默认传输，必须省略 transport 字段），
+        // 否则会报 "unknown transport type: tcp"，导致整个订阅无法导入。
+        if (proxy.network === 'ws') {
+            outbound.transport = { type: 'ws' };
+            if (proxy['ws-opts']?.path || proxy.wsOpts?.path) {
+                outbound.transport.path = proxy['ws-opts']?.path || proxy.wsOpts?.path;
+            }
+            const host = proxy['ws-opts']?.headers?.Host || proxy.wsOpts?.headers?.Host;
+            if (host) outbound.transport.headers = { Host: host };
         }
-        const host = proxy['ws-opts']?.headers?.Host || proxy.wsOpts?.headers?.Host;
-        if (host) outbound.transport.headers = { Host: host };
     } else if (type === 'vless') {
         outbound.type = 'vless';
         outbound.server = server;
         outbound.server_port = port;
         outbound.uuid = proxy.uuid || '';
-        if (proxy.network) {
+        // 同上：network 为 'tcp' 时必须省略 transport，否则 sing-box 会报 unknown transport type: tcp。
+        if (proxy.network && proxy.network !== 'tcp') {
             outbound.transport = { type: proxy.network };
             if (proxy.network === 'ws') {
                 const wsOpts = proxy['ws-opts'] || proxy.wsOpts;
@@ -364,6 +367,18 @@ export function generateBuiltinSingboxConfig(nodeList, options = {}) {
         ...Object.values(ruleSetsMap).filter((ruleSet) => ruleSet.tag !== SINGBOX_CN_RULE_SET),
     ];
 
+    const dnsConfig = buildSingboxDnsConfig(options.customDnsOverride || '', {
+        mode: options.dnsMode,
+        proxyGroup: DNS_PROXY_GROUP,
+    });
+
+    // 国内 DNS 服务器 IP 直连（DNS 本身不再 detour 到 DIRECT，见 safe-dns.js），
+    // 保证国内域名解析走直连、不经过代理。
+    const domesticDnsIps = (dnsConfig.servers || [])
+        .filter((s) => String(s.tag || '').startsWith('dns-cn-'))
+        .map((s) => s.server)
+        .filter(Boolean);
+
     // 转换路由规则：将中间对象映射为 Sing-Box 语法
     // （首条为域名嗅探；国内域名直连由规则集内的 RULE-SET,CN_DOMAIN/DOMAIN-SUFFIX,cn
     // 在 GEOIP 之前承载，不再在末尾追加兜底 .cn 规则，保证与其它平台的分流顺序一致）
@@ -373,17 +388,15 @@ export function generateBuiltinSingboxConfig(nodeList, options = {}) {
             ip_cidr: ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'],
             outbound: 'DIRECT',
         },
+        ...(domesticDnsIps.length
+            ? [{ ip_cidr: domesticDnsIps.map((ip) => `${ip}/32`), outbound: 'DIRECT' }]
+            : []),
         { domain_suffix: ['localhost'], outbound: 'DIRECT' },
         ...rawRules.map((r) => {
             if (r.type === 'rule_set') return { rule_set: [r.tag], outbound: r.outbound };
             return r; // 已经是 Sing-Box 格式的普通规则
         }),
     ];
-
-    const dnsConfig = buildSingboxDnsConfig(options.customDnsOverride || '', {
-        mode: options.dnsMode,
-        proxyGroup: DNS_PROXY_GROUP,
-    });
 
     const config = {
         log: { level: 'info' },
