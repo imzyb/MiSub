@@ -4,6 +4,7 @@
  */
 
 import { StorageFactory } from '../../storage-adapter.js';
+import { KV_KEY_PROFILES, KV_KEY_SETTINGS, KV_KEY_SUBS } from '../config.js';
 import {
     createJsonResponse,
     createErrorResponse,
@@ -56,13 +57,15 @@ export async function handleDebugSubscriptionRequest(request, env) {
             body: JSON.stringify(requestData),
         });
 
-        const nodeResult = await handleSubscriptionNodesRequest(nodeRequest, env);
+        // 订阅节点处理器返回的是 Response：必须解析响应体，不能当普通对象读属性
+        const nodeResponse = await handleSubscriptionNodesRequest(nodeRequest, env);
+        const nodeResult = await nodeResponse.json().catch(() => ({}));
 
-        if (!nodeResult.success) {
+        if (!nodeResponse.ok || !nodeResult.success) {
             return createJsonResponse(
                 {
                     error: '获取订阅信息失败',
-                    details: nodeResult.error,
+                    details: nodeResult.error || `HTTP ${nodeResponse.status}`,
                 },
                 400
             );
@@ -112,10 +115,10 @@ export async function handleDebugSubscriptionRequest(request, env) {
             debugInfo,
         });
     } catch (e) {
+        // 不返回调用栈：避免把服务端文件路径等内部信息暴露给客户端
         return createJsonResponse(
             {
                 error: `调试失败: ${e.message}`,
-                stack: e.stack,
             },
             500
         );
@@ -300,18 +303,34 @@ export async function handleExportDataRequest(request, env) {
             data: {},
         };
 
+        // 统一走集合接口与现行设置键：按原始键读在 D1 行级模式下只会读到
+        // 已废弃的 legacy 'main' 行，导出成空数据。
+        const readCollection = async (getAll, key) => {
+            const items =
+                typeof getAll === 'function'
+                    ? await getAll()
+                    : (await storageAdapter.get(key)) || [];
+            return Array.isArray(items) ? items : [];
+        };
+
         if (includeSubscriptions) {
-            const subscriptions = (await storageAdapter.get('misub_subscriptions_v1')) || [];
+            const subscriptions = await readCollection(
+                storageAdapter.getAllSubscriptions?.bind(storageAdapter),
+                KV_KEY_SUBS
+            );
             exportData.data.subscriptions = redactSensitiveObject(subscriptions);
         }
 
         if (includeProfiles) {
-            const profiles = (await storageAdapter.get('misub_profiles_v1')) || [];
+            const profiles = await readCollection(
+                storageAdapter.getAllProfiles?.bind(storageAdapter),
+                KV_KEY_PROFILES
+            );
             exportData.data.profiles = redactSensitiveObject(profiles);
         }
 
         if (includeSettings) {
-            const settings = (await storageAdapter.get('misub_settings_v1')) || {};
+            const settings = (await storageAdapter.get(KV_KEY_SETTINGS)) || {};
             exportData.data.settings = redactSensitiveObject(settings);
         }
 
