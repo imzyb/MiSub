@@ -140,7 +140,7 @@
                     </div>
 
                     <button
-                        class="px-3 py-1 text-sm font-medium text-primary-600 dark:text-primary-400 bg-primary-100 dark:bg-primary-900/30 rounded-lg opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                        class="px-3 py-1 text-sm font-medium text-primary-600 dark:text-primary-400 bg-primary-100 dark:bg-primary-900/30 rounded-lg hover-reveal transition-opacity"
                     >
                         {{ t('actions.copy') }}
                     </button>
