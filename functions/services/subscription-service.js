@@ -358,15 +358,19 @@ export function buildSubscriptionNodeCacheKey(sub = {}) {
 }
 
 /**
- * 构建订阅"过滤配置"指纹（exclude 文本 + 算子链 + 旧版 nodeTransform）。
+ * 构建订阅"过滤配置"指纹（exclude / include 文本 + 算子链 + 旧版 nodeTransform）。
  * 用于区分"节点数缩减是用户改了过滤配置"与"上游响应被截断"：
  * 前者是预期行为，不应触发骤降保护或回退旧缓存。
  */
 export function buildSubscriptionFilterFingerprint(sub = {}) {
     const exclude = typeof sub.exclude === 'string' ? sub.exclude.trim() : '';
+    const include = typeof sub.include === 'string' ? sub.include.trim() : '';
     const operators = Array.isArray(sub.operators) ? JSON.stringify(sub.operators) : '';
     const nodeTransform = sub.nodeTransform ? JSON.stringify(sub.nodeTransform) : '';
-    return JSON.stringify([exclude, operators, nodeTransform]);
+    const parts = [exclude, operators, nodeTransform];
+    // 没有 include 时保持原有格式，避免升级后存量缓存与快照的指纹整体对不上
+    if (include) parts.push(include);
+    return JSON.stringify(parts);
 }
 
 /**
