@@ -34,6 +34,7 @@ import { StorageFactory, SettingsCache } from './storage-adapter.js';
 import { KV_KEY_SETTINGS, DEFAULT_SETTINGS as defaultSettings } from './modules/config.js';
 import { handleCronTrigger } from './modules/notifications.js';
 import { authMiddleware, renewAuthSession } from './modules/auth-middleware.js';
+import { timingSafeEqualString } from './modules/security-utils.js';
 
 function parseCorsOrigins(env, requestUrl) {
     const configured = (env?.CORS_ORIGINS || '')
@@ -204,8 +205,8 @@ export async function onRequest(context) {
                 const cronAuthHeader = request.headers.get('Authorization');
                 const cronSecretParam = url.searchParams.get('secret');
                 const isAuthorized =
-                    cronAuthHeader === `Bearer ${expectedSecret}` ||
-                    cronSecretParam === expectedSecret;
+                    timingSafeEqualString(cronAuthHeader, `Bearer ${expectedSecret}`) ||
+                    timingSafeEqualString(cronSecretParam, expectedSecret);
 
                 if (!isAuthorized) {
                     return createJsonResponse({ error: 'Unauthorized' }, 401);
