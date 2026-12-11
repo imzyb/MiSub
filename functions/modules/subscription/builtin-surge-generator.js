@@ -545,6 +545,9 @@ dns-server = 119.29.29.29, 223.5.5.5, system`);
 
     // 生成策略组
     let abstractGroups = policyFactory(proxiesForGrouping, options);
+    // 与其他内置生成器一致：剔除对不存在的分组 / 节点的引用，
+    // 否则 Surge 会因为未定义的策略组拒绝导入整份配置。
+    abstractGroups = pruneProxyGroups(abstractGroups, proxiesForGrouping);
     if (levelKey === 'RELAY') {
         abstractGroups = abstractGroups.map((group) =>
             group.name === '🔗 链式代理'
