@@ -513,33 +513,6 @@ export function log(level, message, data = null) {
 }
 
 /**
- * 获取回调令牌
- * @param {Object} env - Cloudflare环境对象
- * @returns {Promise<string>} 回调令牌
- */
-export async function getCallbackToken(env) {
-    const secret = env.COOKIE_SECRET || 'default-callback-secret';
-    const encoder = new TextEncoder();
-    const keyData = encoder.encode(secret);
-    const cryptoKey = await crypto.subtle.importKey(
-        'raw',
-        keyData,
-        { name: 'HMAC', hash: 'SHA-256' },
-        false,
-        ['sign']
-    );
-    const signature = await crypto.subtle.sign(
-        'HMAC',
-        cryptoKey,
-        encoder.encode('callback-static-data')
-    );
-    return Array.from(new Uint8Array(signature))
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('')
-        .slice(0, 16);
-}
-
-/**
  * 处理配置的向后兼容性，确保新的前缀配置结构存在
  * @param {Object} config - 原始配置对象
  * @returns {Object} - 处理后的配置对象

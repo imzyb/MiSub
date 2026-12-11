@@ -404,12 +404,13 @@ export async function onRequest(context) {
         }
         return await renewAuthSession(request, env, response);
     } catch (error) {
-        // 全局错误处理
+        // 全局错误处理。异常信息可能带着存储细节（表名、SQL、键名），
+        // 只写进服务端日志，不回显给调用方。
         console.error('[Main Handler Error]', error);
         return createJsonResponse(
             {
                 error: 'Internal Server Error',
-                message: error.message,
+                message: '服务暂时出现问题，请稍后重试',
             },
             500
         );
