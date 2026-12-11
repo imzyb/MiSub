@@ -166,6 +166,22 @@ function parseVlessUrl(url) {
             }
         }
 
+        // H2 (HTTP/2) 配置：path / host 与 ws 同名参数，格式与 vmess 解析保持一致
+        if (network === 'h2') {
+            const h2Opts = {};
+            if (params.get('path')) h2Opts.path = params.get('path');
+            if (params.get('host')) {
+                h2Opts.host = params
+                    .get('host')
+                    .split(',')
+                    .map((host) => host.trim())
+                    .filter(Boolean);
+            }
+            if (Object.keys(h2Opts).length > 0) {
+                proxy['h2-opts'] = h2Opts;
+            }
+        }
+
         // xHTTP 配置
         if (network === 'xhttp') {
             const xhttpOpts = {};
@@ -374,6 +390,22 @@ function parseTrojanUrl(url) {
             }
             if (Object.keys(wsOpts).length > 0) {
                 proxy['ws-opts'] = wsOpts;
+            }
+        }
+
+        // H2 (HTTP/2) 配置：path / host 与 ws 同名参数，格式与 vmess 解析保持一致
+        if (network === 'h2') {
+            const h2Opts = {};
+            if (params.get('path')) h2Opts.path = params.get('path');
+            if (params.get('host')) {
+                h2Opts.host = params
+                    .get('host')
+                    .split(',')
+                    .map((host) => host.trim())
+                    .filter(Boolean);
+            }
+            if (Object.keys(h2Opts).length > 0) {
+                proxy['h2-opts'] = h2Opts;
             }
         }
 
