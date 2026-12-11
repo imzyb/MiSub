@@ -62,6 +62,29 @@ async function persistSubscriptionsForCron(storageAdapter, subscriptions) {
 }
 
 /**
+ * 把通知去重时间戳写回订阅记录。
+ * 调用方拿到的 sub 都是从存储读出的副本：只改内存不落库，去重永远不会生效——
+ * 临期窗口内每次定时任务、每次打开后台都会重复发同一条提醒。
+ */
+async function persistNotifyTimestamp(env, subscriptionId, patch) {
+    if (!subscriptionId) return;
+    try {
+        const { StorageFactory } = await import('../storage-adapter.js');
+        const storageAdapter = StorageFactory.createAdapter(
+            env,
+            await StorageFactory.getStorageType(env)
+        );
+        if (typeof storageAdapter.updateSubscriptionById !== 'function') return;
+        await storageAdapter.updateSubscriptionById(subscriptionId, (current) => ({
+            ...current,
+            ...patch,
+        }));
+    } catch (error) {
+        console.warn('[Notify] Failed to persist notification timestamp:', error?.message || error);
+    }
+}
+
+/**
  * 检查并发送订阅到期和流量预警通知
  */
 export async function checkAndNotify(sub, settings, env) {
@@ -86,6 +109,7 @@ export async function checkAndNotify(sub, settings, env) {
                 const sent = await sendCoreTg(settings, message);
                 if (sent) {
                     sub.lastNotifiedExpire = now;
+                    await persistNotifyTimestamp(env, sub.id, { lastNotifiedExpire: now });
                 }
             }
         }
@@ -108,6 +132,7 @@ export async function checkAndNotify(sub, settings, env) {
                 const sent = await sendCoreTg(settings, message);
                 if (sent) {
                     sub.lastNotifiedTraffic = now;
+                    await persistNotifyTimestamp(env, sub.id, { lastNotifiedTraffic: now });
                 }
             }
         }
