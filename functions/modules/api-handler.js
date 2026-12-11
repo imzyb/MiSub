@@ -162,6 +162,10 @@ function isSimpleArrayDiff(diff) {
     return ['added', 'updated', 'removed'].every((key) => Array.isArray(diff[key] || []));
 }
 
+function isPlainSettingsObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 /**
  * 为「读-改-写」读取现有集合：存储读失败时抛错而不是返回空集合。
  * 适配器不支持严格读取时退回普通读取（保持原有行为）。
@@ -731,11 +735,29 @@ export async function handleSettingsGet(env) {
  */
 export async function handleSettingsSave(request, env, context = null) {
     try {
-        const newSettings = await readJsonWithLimit(request, JSON_BODY_LIMITS.large);
-        // capabilities 是服务端派生的只读描述，任何客户端都不该把它写进设置。
-        if (newSettings && typeof newSettings === 'object') {
-            delete newSettings.capabilities;
+        // 请求体问题是客户端错误：非法 JSON 回 400，超过大小上限回 413
+        let newSettings;
+        try {
+            newSettings = await readJsonWithLimit(request, JSON_BODY_LIMITS.large);
+        } catch (parseError) {
+            console.error('[API Error /settings] 请求体解析失败:', parseError.message);
+            return createJsonResponse(
+                {
+                    success: false,
+                    message: parseError.status === 413 ? parseError.message : '请求数据格式错误，请检查数据格式',
+                },
+                parseError.status || 400
+            );
         }
+        // 设置必须是普通对象：数组会把下标当成键合并进设置并持久化，null 则直接 500
+        if (!isPlainSettingsObject(newSettings)) {
+            return createJsonResponse(
+                { success: false, message: '设置必须是 JSON 对象' },
+                400
+            );
+        }
+        // capabilities 是服务端派生的只读描述，任何客户端都不该把它写进设置。
+        delete newSettings.capabilities;
 
         const reservedPathRoots = new Set([
             'settings',
