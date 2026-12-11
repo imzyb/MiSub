@@ -162,6 +162,23 @@ function isSimpleArrayDiff(diff) {
     return ['added', 'updated', 'removed'].every((key) => Array.isArray(diff[key] || []));
 }
 
+/**
+ * 为「读-改-写」读取现有集合：存储读失败时抛错而不是返回空集合。
+ * 适配器不支持严格读取时退回普通读取（保持原有行为）。
+ */
+async function readCollectionForUpdate(storageAdapter, key) {
+    if (typeof storageAdapter.readCollectionStrictly === 'function') {
+        return storageAdapter.readCollectionStrictly(key);
+    }
+    const getAll =
+        key === KV_KEY_PROFILES ? storageAdapter.getAllProfiles : storageAdapter.getAllSubscriptions;
+    const items =
+        typeof getAll === 'function'
+            ? await getAll.call(storageAdapter)
+            : (await storageAdapter.get(key)) || [];
+    return Array.isArray(items) ? items : [];
+}
+
 async function applyRowLevelDiff(storageAdapter, type, diff) {
     const isProfile = type === 'profiles';
     const putItem = isProfile
@@ -389,14 +406,28 @@ export async function handleMisubsSave(request, env) {
         if (diff) {
             console.info('[API] Processing Diff Patch...');
             // 获取当前数据
-            const [currentMisubs, currentProfiles] = await Promise.all([
-                typeof storageAdapter.getAllSubscriptions === 'function'
-                    ? storageAdapter.getAllSubscriptions()
-                    : storageAdapter.get(KV_KEY_SUBS).then((res) => res || []),
-                typeof storageAdapter.getAllProfiles === 'function'
-                    ? storageAdapter.getAllProfiles()
-                    : storageAdapter.get(KV_KEY_PROFILES).then((res) => res || []),
-            ]);
+            // 读-改-写整个集合：读失败必须中止保存。
+            // 把读失败当成空集合，算出来的「只含 diff 的列表」会被整包写回去，清掉其他数据。
+            let currentMisubs;
+            let currentProfiles;
+            try {
+                [currentMisubs, currentProfiles] = await Promise.all([
+                    readCollectionForUpdate(storageAdapter, KV_KEY_SUBS),
+                    readCollectionForUpdate(storageAdapter, KV_KEY_PROFILES),
+                ]);
+            } catch (readError) {
+                console.error(
+                    '[API /misubs] 读取现有数据失败，已中止保存:',
+                    readError?.message || readError
+                );
+                return createJsonResponse(
+                    {
+                        success: false,
+                        message: '存储暂时不可用，为避免覆盖现有数据已取消本次保存，请稍后重试',
+                    },
+                    503
+                );
+            }
 
             // 应用补丁
             if (diff.subscriptions) {
