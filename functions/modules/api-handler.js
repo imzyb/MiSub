@@ -1067,17 +1067,28 @@ export async function handlePublicProfilesRequest(env) {
             }));
 
         // Custom Page Config
+        // iframe 相关字段与默认设置保持一致：渲染器靠它们决定嵌入地址与排版，
+        // 缺少 iframeUrl 时前端会回退成站点自身地址，公开页就会嵌套自己。
+        const customPageSource = settings.customPage || {};
         const customPage = {
-            enabled: settings.customPage?.enabled || false,
-            type: settings.customPage?.type || 'html',
-            content: settings.customPage?.content || '',
-            css: settings.customPage?.css || '',
-            useDefaultLayout: settings.customPage?.useDefaultLayout !== false,
-            allowExternalStylesheets: settings.customPage?.allowExternalStylesheets === true,
-            allowScripts: settings.customPage?.allowScripts === true,
-            hideBranding: settings.customPage?.hideBranding === true,
-            hideHeader: settings.customPage?.hideHeader === true,
-            hideFooter: settings.customPage?.hideFooter === true,
+            enabled: customPageSource.enabled || false,
+            type: customPageSource.type || 'html',
+            content: customPageSource.content || '',
+            css: customPageSource.css || '',
+            iframeUrl: typeof customPageSource.iframeUrl === 'string' ? customPageSource.iframeUrl : '',
+            iframeHeight: customPageSource.iframeHeight || '100vh',
+            iframeFullWidth: customPageSource.iframeFullWidth !== false,
+            iframeAllowFullscreen: customPageSource.iframeAllowFullscreen !== false,
+            iframeFillViewport: customPageSource.iframeFillViewport === true,
+            iframePaddingY: customPageSource.iframePaddingY || '0px',
+            iframeRadius: customPageSource.iframeRadius || '0px',
+            iframeShadow: customPageSource.iframeShadow === true,
+            useDefaultLayout: customPageSource.useDefaultLayout !== false,
+            allowExternalStylesheets: customPageSource.allowExternalStylesheets === true,
+            allowScripts: customPageSource.allowScripts === true,
+            hideBranding: customPageSource.hideBranding === true,
+            hideHeader: customPageSource.hideHeader === true,
+            hideFooter: customPageSource.hideFooter === true,
         };
 
         return createJsonResponse({

@@ -166,3 +166,20 @@ describe('CustomPublicRenderer iframe mode', () => {
         expect(window.__misub_xss).toBeUndefined();
     });
 });
+
+describe('CustomPublicRenderer iframe-url without a url', () => {
+    it('does not embed the site itself when iframe-url mode has no url', () => {
+        const wrapper = mountRenderer({
+            props: {
+                content: '',
+                css: '',
+                config: { customPage: { type: 'iframe-url' } },
+            },
+        });
+
+        const iframe = wrapper.find('iframe');
+        expect(iframe.exists()).toBe(true);
+        // 回退成 window.location.origin 会让公开页在 iframe 里嵌套自己
+        expect(iframe.attributes('src') || '').not.toContain(window.location.origin);
+    });
+});
