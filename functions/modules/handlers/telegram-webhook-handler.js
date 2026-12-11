@@ -27,6 +27,10 @@ import { clearAllNodeCaches } from '../../services/node-cache-service.js';
 import { createJsonResponse, escapeHtml, JSON_BODY_LIMITS, readJsonWithLimit } from '../utils.js';
 import { KV_KEY_SUBS, KV_KEY_PROFILES, KV_KEY_SETTINGS } from '../config.js';
 import { extractValidNodes } from '../utils/node-parser.js';
+import { assertPublicNetworkUrl } from '../security-utils.js';
+
+// /import 抓取订阅链接的超时（毫秒）
+const IMPORT_FETCH_TIMEOUT_MS = 15000;
 
 // ==================== 存储与配置 ====================
 
@@ -46,6 +50,17 @@ function createRequestCache() {
         profiles: undefined,
         telegramPushConfig: undefined,
     };
+}
+
+/**
+ * 用给定列表整体替换订阅集合。
+ * D1 行级存储下 putAllSubscriptions 只逐条 upsert：先从列表里删掉条目再整包写回时，
+ * 被移除的行不会被删除，机器人回复删除成功而数据仍在。
+ */
+function persistAllSubscriptions(storageAdapter, items) {
+    return typeof storageAdapter.replaceAllSubscriptions === 'function'
+        ? storageAdapter.replaceAllSubscriptions(items)
+        : storageAdapter.putAllSubscriptions(items);
 }
 
 async function getCachedStorageAdapter(env, cache) {
@@ -79,7 +94,7 @@ async function getCachedProfiles(env, cache) {
 async function persistCachedSubscriptions(env, cache) {
     if (cache.subscriptions === undefined) return;
     const storageAdapter = await getCachedStorageAdapter(env, cache);
-    await storageAdapter.putAllSubscriptions(cache.subscriptions);
+    await persistAllSubscriptions(storageAdapter, cache.subscriptions);
 }
 
 async function persistCachedProfiles(env, cache) {
@@ -424,7 +439,7 @@ async function handleGroupSelect(
             const short = name.length > 20 ? `${name.slice(0, 18)}…` : name;
             row.push({
                 text: `${short} (${count})`,
-                callback_data: `grp_${type}_${encodeURIComponent(name).slice(0, 40)}`,
+                callback_data: `grp_${type}_${encodeGroupCallback(name)}`,
             });
         }
         buttons.push(row);
@@ -493,7 +508,7 @@ async function handleGroupManage(
             buttons.push([
                 {
                     text: `📁 ${short} (${count})`,
-                    callback_data: `gmgr_${type}_${encodeURIComponent(name).slice(0, 40)}`,
+                    callback_data: `gmgr_${type}_${encodeGroupCallback(name)}`,
                 },
             ]);
         });
@@ -537,7 +552,7 @@ async function handleGroupActions(
         `包含 ${count} 项\n\n` +
         '选择要执行的操作：';
 
-    const encoded = encodeURIComponent(groupName).slice(0, 40);
+    const encoded = encodeGroupCallback(groupName);
     const keyboard = {
         inline_keyboard: [
             [
@@ -604,14 +619,14 @@ async function applyGroupOperation(
             }
             return true;
         });
-        await storageAdapter.putAllSubscriptions(remaining);
+        await persistAllSubscriptions(storageAdapter, remaining);
     } else {
         if (changed === 0) return 0;
-        await storageAdapter.putAllSubscriptions(allSubscriptions);
+        await persistAllSubscriptions(storageAdapter, allSubscriptions);
     }
 
     // 清理节点缓存，避免前端读到旧数据
-    if (type === 'node') await clearAllNodeCaches(env);
+    if (type === 'node') await clearAllNodeCaches(storageAdapter);
 
     return changed;
 }
@@ -659,6 +674,17 @@ function parseTargetArgs(args) {
 // ==================== Telegram API ====================
 
 /**
+ * 组装发往 Telegram API 的请求体。
+ * options 里除了 Telegram 字段，还带着调用方的 requestCache（完整设置与订阅数据），
+ * 不能整体展开进 body —— 否则这些数据会随每条消息被 POST 给 Telegram。
+ */
+function buildTelegramApiBody(base, text, options = {}) {
+    const body = { ...base, text, parse_mode: 'HTML' };
+    if (options.reply_markup) body.reply_markup = options.reply_markup;
+    return body;
+}
+
+/**
  * 发送 Telegram 消息
  */
 async function sendTelegramMessage(chatId, text, env, options = {}) {
@@ -669,12 +695,7 @@ async function sendTelegramMessage(chatId, text, env, options = {}) {
             return;
         }
 
-        const body = {
-            chat_id: chatId,
-            text: text,
-            parse_mode: 'HTML',
-            ...options,
-        };
+        const body = buildTelegramApiBody({ chat_id: chatId }, text, options);
 
         const response = await fetch(
             `https://api.telegram.org/bot${config.bot_token}/sendMessage`,
@@ -703,13 +724,11 @@ async function editTelegramMessage(chatId, messageId, text, env, options = {}) {
         const config = await getTelegramPushConfig(env, options.requestCache || null);
         if (!config.bot_token) return;
 
-        const body = {
-            chat_id: chatId,
-            message_id: messageId,
-            text: text,
-            parse_mode: 'HTML',
-            ...options,
-        };
+        const body = buildTelegramApiBody(
+            { chat_id: chatId, message_id: messageId },
+            text,
+            options
+        );
 
         await fetch(`https://api.telegram.org/bot${config.bot_token}/editMessageText`, {
             method: 'POST',
@@ -844,6 +863,58 @@ async function checkRateLimit(userId, env, config) {
 }
 
 // ==================== 获取用户节点 ====================
+
+// callback_data 上限 64 字节：URL 编码的组名每个汉字占 9 字节，截断后按钮就对不上分组。
+// 回调里只带组名的短哈希（两路 32 位 FNV-1a 拼成 64 位），处理时用当前组名重算还原。
+function hashGroupName(name) {
+    let high = 0x5bd1e995;
+    let low = 0x811c9dc5;
+    for (let index = 0; index < name.length; index += 1) {
+        const code = name.charCodeAt(index);
+        high = Math.imul(high ^ code, 0x01000193);
+        low = Math.imul(low ^ code, 0x01000193);
+    }
+    return ((BigInt(high >>> 0) << 32n) | BigInt(low >>> 0)).toString(36);
+}
+
+function encodeGroupCallback(name) {
+    return `h${hashGroupName(String(name ?? ''))}`;
+}
+
+/** 当前用户在指定类型下的全部分组名 */
+async function listGroupNames(userId, env, type) {
+    const allNodes = await getUserNodes(userId, env);
+    const nodes =
+        type === 'sub'
+            ? allNodes.filter((n) => /^https?:\/\//i.test(n.url || ''))
+            : allNodes.filter((n) => !/^https?:\/\//i.test(n.url || ''));
+    return Array.from(new Set(nodes.map((n) => (n.group || '').trim()).filter(Boolean)));
+}
+
+/**
+ * 把分组按钮回调里的负载还原成分组名。
+ * 分组已被重命名 / 删除时返回 null：旧消息里的按钮不能作用到别的分组上。
+ */
+async function resolveGroupCallback(raw, userId, env, type) {
+    if (raw === '__all__' || raw === '__none__') return raw;
+    const groupNames = await listGroupNames(userId, env, type);
+    const byHash = groupNames.filter((name) => encodeGroupCallback(name) === raw);
+    if (byHash.length === 1) return byHash[0];
+
+    // 兼容升级前发出的按钮：回调里是 URL 编码的组名
+    let decoded = raw;
+    try {
+        decoded = decodeURIComponent(raw);
+    } catch {
+        /* 保持原样 */
+    }
+    return groupNames.includes(decoded) ? decoded : null;
+}
+
+async function showGroupMissing(callbackQuery, env) {
+    await answerCallbackQuery(callbackQuery.id, '分组不存在或已被重命名', env, true);
+    return createJsonResponse({ ok: true });
+}
 
 /**
  * 获取用户通过 Telegram 添加的节点
@@ -1011,6 +1082,9 @@ async function handleListCommand(
             title = '\uD83D\uDCE1 机场列表'; // 📡
         }
 
+        // 按类型过滤后、按分组过滤前的列表：回调端（node_action_*）就是按它解析序号的
+        const typeList = userNodes;
+
         // 按分组过滤（null = 不过滤，'__none__' = 仅未分组）
         if (groupFilter === '__none__') {
             userNodes = userNodes.filter((n) => !(n.group || '').trim());
@@ -1019,6 +1093,16 @@ async function handleListCommand(
             userNodes = userNodes.filter((n) => (n.group || '').trim() === groupFilter);
             title += ` · ${groupFilter}`;
         }
+
+        // 回调端不知道分组过滤：分组视图里的序号必须是节点在 typeList 中的位置，
+        // 否则按钮（以及后续带着同一序号的删除、启停）会作用到别的节点上。
+        const actionIndexFor = (node, index) => {
+            if (!groupFilter) return index;
+            const found = node?.id
+                ? typeList.findIndex((item) => item.id === node.id)
+                : typeList.indexOf(node);
+            return found === -1 ? index : found;
+        };
 
         // 获取当前绑定的订阅组
         const boundProfileId = getUserBoundProfileId(config, userId);
@@ -1059,6 +1143,7 @@ async function handleListCommand(
 
         for (let i = startIdx; i < endIdx; i++) {
             const node = userNodes[i];
+            const actionIndex = actionIndexFor(node, i);
             const nodeUrl = node.url || '';
             const isSub = /^https?:\/\//i.test(nodeUrl);
 
@@ -1077,7 +1162,7 @@ async function handleListCommand(
             const inProfile = boundNodeIds.has(node.id) ? '\uD83D\uDD17' : ''; // 🔗
             const typeIcon = isSub ? '\uD83D\uDCE1 ' : '\uD83D\uDE80 '; // 📡 🚀
 
-            message += `<b>${i + 1}.</b> ${status}${inProfile} ${typeIcon}${escapeHtml(node.name || '未命名')} <code>${protocol}</code>\n`;
+            message += `<b>${actionIndex + 1}.</b> ${status}${inProfile} ${typeIcon}${escapeHtml(node.name || '未命名')} <code>${protocol}</code>\n`;
         }
 
         message += '\n点击序号查看详情和操作';
@@ -1086,17 +1171,18 @@ async function handleListCommand(
         const nodeButtons = [];
         for (let i = startIdx; i < endIdx; i++) {
             const isSubList = type === 'sub';
-            // 如果是混合列表('all'), 检测URL; 如果明确是 'sub', 则就是sub.
+            // 如果是混合列表('all'), 检测URL; 如果是明确是 'sub', 则就是sub.
             // 但 handleListCommand 的 type 参数已经区分了 'node', 'sub', 'all'.
             // 这里我们尽量明确:
             const actionPrefix =
                 type === 'sub' || (type === 'all' && /^https?:\/\//i.test(userNodes[i].url || ''))
                     ? 'node_action_sub_'
                     : 'node_action_node_';
+            const actionIndex = actionIndexFor(userNodes[i], i);
 
             nodeButtons.push({
-                text: `${i + 1}`,
-                callback_data: `${actionPrefix}${i}`,
+                text: `${actionIndex + 1}`,
+                callback_data: `${actionPrefix}${actionIndex}`,
             });
         }
 
@@ -1294,7 +1380,7 @@ async function handleDeleteCommand(chatId, userId, args, env) {
             allSubscriptions.splice(idx, 1);
         }
 
-        await storageAdapter.putAllSubscriptions(allSubscriptions);
+        await persistAllSubscriptions(storageAdapter, allSubscriptions);
 
         // 3. 清理订阅组中的引用
         try {
@@ -1415,7 +1501,7 @@ async function handleToggleCommand(chatId, userId, args, env, enable) {
             toggledNames.push(allSubscriptions[idx].name);
         }
 
-        await storageAdapter.putAllSubscriptions(allSubscriptions);
+        await persistAllSubscriptions(storageAdapter, allSubscriptions);
 
         let message = `${icon} <b>已${action} ${toggledNames.length} 个节点</b>\n\n`;
         if (toggledNames.length <= 5) {
@@ -1668,7 +1754,7 @@ async function handleRenameCommand(chatId, userId, args, env) {
         const oldName = allSubscriptions[allIdx].name;
         allSubscriptions[allIdx].name = newName;
 
-        await storageAdapter.putAllSubscriptions(allSubscriptions);
+        await persistAllSubscriptions(storageAdapter, allSubscriptions);
 
         await sendTelegramMessage(
             chatId,
@@ -1920,12 +2006,15 @@ async function handleImportCommand(chatId, userId, args, env) {
             await sendTelegramMessage(chatId, '⏳ 正在获取订阅内容...', env);
 
             try {
-                const response = await fetch(input, {
+                // 与订阅链路同一道公网校验：拒绝本地 / 内网 / 元数据地址
+                const requestUrl = assertPublicNetworkUrl(input).toString();
+                const response = await fetch(requestUrl, {
                     method: 'GET',
                     headers: {
                         'User-Agent': 'v2rayN/7.23',
                         Accept: '*/*',
                     },
+                    signal: AbortSignal.timeout(IMPORT_FETCH_TIMEOUT_MS),
                 });
 
                 if (!response.ok) {
@@ -1964,24 +2053,22 @@ async function handleImportCommand(chatId, userId, args, env) {
 
         // 添加节点
         const storageAdapter = await getStorageAdapter(env);
-        const allSubscriptions = await storageAdapter.getAllSubscriptions();
 
-        const addedNodes = [];
-        for (const url of nodeUrls) {
-            const node = {
-                id: generateId(),
-                name: extractNodeName(url),
-                url: url,
-                enabled: true,
-                source: 'telegram',
-                telegram_user_id: userId,
-                created_at: new Date().toISOString(),
-            };
-            allSubscriptions.unshift(node);
-            addedNodes.push(node);
+        const addedNodes = nodeUrls.map((url) => ({
+            id: generateId(),
+            name: extractNodeName(url),
+            url: url,
+            enabled: true,
+            source: 'telegram',
+            telegram_user_id: userId,
+            created_at: new Date().toISOString(),
+        }));
+
+        // 逐条 upsert：直接 put(KV_KEY_SUBS, 整个数组) 在 D1 行级模式下会落进 legacy 'main' 行，
+        // 之后 Web 端删除订阅时不会清理这一行，已删除的订阅会“复活”。
+        for (const node of addedNodes) {
+            await storageAdapter.putSubscription(node);
         }
-
-        await storageAdapter.put(KV_KEY_SUBS, allSubscriptions);
 
         await sendTelegramMessage(
             chatId,
@@ -2068,7 +2155,7 @@ async function handleSortCommand(chatId, userId, args, env) {
         // 将排序后的节点添加回去
         allSubscriptions.unshift(...sortedNodes);
 
-        await storageAdapter.putAllSubscriptions(allSubscriptions);
+        await persistAllSubscriptions(storageAdapter, allSubscriptions);
 
         const sortNames = { name: '名称', protocol: '协议', time: '时间', status: '状态' };
         await sendTelegramMessage(
@@ -2129,7 +2216,7 @@ async function handleDupCommand(chatId, userId, args, env) {
                 allSubscriptions.splice(idx, 1);
             }
 
-            await storageAdapter.putAllSubscriptions(allSubscriptions);
+            await persistAllSubscriptions(storageAdapter, allSubscriptions);
 
             await sendTelegramMessage(
                 chatId,
@@ -2385,7 +2472,7 @@ async function handleNodeInput(chatId, text, userId, env, requestCache = null, o
             return createJsonResponse({ ok: true });
         }
 
-        await storageAdapter.putAllSubscriptions(allSubscriptions);
+        await persistAllSubscriptions(storageAdapter, allSubscriptions);
 
         // [Verification] Read-Your-Writes Check
         try {
@@ -2685,12 +2772,8 @@ async function handleCallbackQuery(callbackQuery, env, request, requestCache = n
             const rest = data.slice(5);
             const sep = rest.indexOf('_');
             const type = rest.slice(0, sep);
-            let name = rest.slice(sep + 1);
-            try {
-                name = decodeURIComponent(name);
-            } catch {
-                /* 保持原样 */
-            }
+            const name = await resolveGroupCallback(rest.slice(sep + 1), userId, env, type);
+            if (!name) return showGroupMissing(callbackQuery, env);
             await answerCallbackQuery(callbackQuery.id, '', env);
             await handleGroupActions(chatId, userId, env, messageId, type, name, requestCache);
             return createJsonResponse({ ok: true });
@@ -2709,12 +2792,8 @@ async function handleCallbackQuery(callbackQuery, env, request, requestCache = n
             const rest = data.slice(5);
             const sep = rest.indexOf('_');
             const type = rest.slice(0, sep);
-            let name = rest.slice(sep + 1);
-            try {
-                name = decodeURIComponent(name);
-            } catch {
-                /* 保持原样 */
-            }
+            const name = await resolveGroupCallback(rest.slice(sep + 1), userId, env, type);
+            if (!name) return showGroupMissing(callbackQuery, env);
             await answerCallbackQuery(callbackQuery.id, '', env);
             await editTelegramMessage(
                 chatId,
@@ -2730,7 +2809,7 @@ async function handleCallbackQuery(callbackQuery, env, request, requestCache = n
                             [
                                 {
                                     text: '🔙 返回',
-                                    callback_data: `gmgr_${type}_${encodeURIComponent(name).slice(0, 40)}`,
+                                    callback_data: `gmgr_${type}_${encodeGroupCallback(name)}`,
                                 },
                             ],
                         ],
@@ -2746,12 +2825,8 @@ async function handleCallbackQuery(callbackQuery, env, request, requestCache = n
             const rest = data.slice(5);
             const sep = rest.indexOf('_');
             const type = rest.slice(0, sep);
-            let name = rest.slice(sep + 1);
-            try {
-                name = decodeURIComponent(name);
-            } catch {
-                /* 保持原样 */
-            }
+            const name = await resolveGroupCallback(rest.slice(sep + 1), userId, env, type);
+            if (!name) return showGroupMissing(callbackQuery, env);
             const n = await applyGroupOperation(
                 chatId,
                 userId,
@@ -2772,12 +2847,8 @@ async function handleCallbackQuery(callbackQuery, env, request, requestCache = n
             const rest = data.slice(5);
             const sep = rest.indexOf('_');
             const type = rest.slice(0, sep);
-            let name = rest.slice(sep + 1);
-            try {
-                name = decodeURIComponent(name);
-            } catch {
-                /* 保持原样 */
-            }
+            const name = await resolveGroupCallback(rest.slice(sep + 1), userId, env, type);
+            if (!name) return showGroupMissing(callbackQuery, env);
             const n = await applyGroupOperation(
                 chatId,
                 userId,
@@ -2803,11 +2874,8 @@ async function handleCallbackQuery(callbackQuery, env, request, requestCache = n
             if (raw === '__all__') groupFilter = null;
             else if (raw === '__none__') groupFilter = '__none__';
             else {
-                try {
-                    groupFilter = decodeURIComponent(raw);
-                } catch {
-                    groupFilter = raw;
-                }
+                groupFilter = await resolveGroupCallback(raw, userId, env, type);
+                if (!groupFilter) return showGroupMissing(callbackQuery, env);
             }
 
             await answerCallbackQuery(callbackQuery.id, '', env);
@@ -3304,7 +3372,7 @@ async function handleCallbackQuery(callbackQuery, env, request, requestCache = n
 
                             if (subToUpdate) {
                                 subToUpdate.enabled = !isEnabled;
-                                await storageAdapter.putAllSubscriptions(originalSubs);
+                                await persistAllSubscriptions(storageAdapter, originalSubs);
                                 await handleListCommand(chatId, userId, env, 0, 'sub');
                             }
                         } else {
@@ -3411,7 +3479,7 @@ async function handleCallbackQuery(callbackQuery, env, request, requestCache = n
                             if (realIdx !== -1) {
                                 const deletedName = originalSubs[realIdx].name;
                                 originalSubs.splice(realIdx, 1);
-                                await storageAdapter.putAllSubscriptions(originalSubs);
+                                await persistAllSubscriptions(storageAdapter, originalSubs);
                                 await answerCallbackQuery(callbackQuery.id, '已删除', env);
                                 await sendTelegramMessage(
                                     chatId,
