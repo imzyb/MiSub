@@ -26,7 +26,11 @@ import { resolveRequestContext } from './request-context.js';
 import { resolvePublicProfile } from './profile-resolver.js';
 import { resolveNodeListWithCache } from './cache-manager.js';
 import { ProcessorService } from '../../services/processor-service.js';
-import { logAccessSuccess, shouldSkipLogging as shouldSkipAccessLog } from './access-logger.js';
+import {
+    logAccessError,
+    logAccessSuccess,
+    shouldSkipLogging as shouldSkipAccessLog,
+} from './access-logger.js';
 import {
     isNodePersistenceEnabled,
     maybeContinueBackfill,
@@ -1237,6 +1241,45 @@ export async function handleMisubRequest(context) {
         ? 0
         : countSubscriptionNodes(combinedNodeList, prependedContentForSubconverter);
     const nodeCountText = `<b>节点数:</b> <code>${nodeCount}</code>`;
+
+    // [Outage Guard] 有订阅源却一个节点都没产出（上游全部失败、或返回的根本不是节点）时，
+    // 「200 + 空内容」会被订阅客户端当成一次成功更新，直接清空现有节点。
+    // 返回 503 让客户端保留上一次的结果。没有任何 HTTP 订阅源时输出为空是正常情况，不适用。
+    const generationStats = context.generationStats;
+    const isUpstreamOutage =
+        !combinedNodeList.trim() &&
+        generationStats?.sourceCount > 0 &&
+        !(generationStats.upstreamSuccessCount > 0);
+    if (isUpstreamOutage) {
+        const errorMessage = `所有订阅源均不可用（${generationStats.sourceCount} 个）`;
+        console.warn(`[MiSub Nodes] ${errorMessage}，返回 503 而不是空内容`);
+        if (
+            !url.searchParams.has('callback_token') &&
+            !shouldSkipLogging &&
+            config.enableAccessLog
+        ) {
+            logAccessError({
+                context,
+                env,
+                request,
+                userAgentHeader,
+                targetFormat,
+                token,
+                profileIdentifier,
+                profileId: currentProfile?.id,
+                subName,
+                domain,
+                errorMessage,
+            });
+        }
+        return new Response('MiSub: no nodes available, all upstream sources failed.', {
+            status: 503,
+            headers: {
+                'Content-Type': 'text/plain; charset=utf-8',
+                'Cache-Control': 'no-store, no-cache',
+            },
+        });
+    }
 
     // [Support] External Subconverter Logic
     // 1. If 'nodes' format requested, return plain text nodes (DataSource for external converters)
