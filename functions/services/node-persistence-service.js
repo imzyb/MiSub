@@ -153,13 +153,19 @@ async function fetchRawNodesForSubscription(sub = {}) {
 const refreshLocks = new Map();
 
 async function withRefreshLock(subscriptionId, task) {
-    if (refreshLocks.has(subscriptionId)) return { skipped: true, reason: 'already-refreshing' };
-    refreshLocks.set(subscriptionId, true);
-    try {
-        return await task();
-    } finally {
-        refreshLocks.delete(subscriptionId);
-    }
+    // 同一订阅正在刷新时，后来者直接等这一次的结果：
+    // 立即返回「已跳过」会让调用方拿到没有 success 的结果，被当成刷新失败上报。
+    const inFlight = refreshLocks.get(subscriptionId);
+    if (inFlight) return inFlight;
+
+    const run = Promise.resolve()
+        .then(task)
+        .finally(() => {
+            // 只释放自己创建的锁
+            if (refreshLocks.get(subscriptionId) === run) refreshLocks.delete(subscriptionId);
+        });
+    refreshLocks.set(subscriptionId, run);
+    return run;
 }
 
 function parseSnapshotRow(row, sub) {
@@ -465,9 +471,12 @@ async function readSettingsForBackfill(env) {
     }
 }
 
-async function writeBackfillState(env, settings, state) {
+async function writeBackfillState(env, state) {
+    // 写回前重读设置：一批回填要拉多个机场、可持续十几秒，
+    // 用批开始时的旧快照整包写回会把用户期间在页面上保存的设置覆盖掉。
+    const latestSettings = await readSettingsForBackfill(env);
     const storageAdapter = StorageFactory.createAdapter(env, await StorageFactory.getStorageType(env));
-    const nextSettings = { ...settings, nodePersistenceBackfill: state };
+    const nextSettings = { ...latestSettings, nodePersistenceBackfill: state };
     await storageAdapter.put(KV_KEY_SETTINGS, nextSettings);
     SettingsCache.clear();
     return nextSettings;
@@ -516,7 +525,7 @@ export async function startNodeBackfill(env, { requestUrl = '' } = {}) {
         startedAt: new Date().toISOString(),
         nextRunAt: null,
     };
-    await writeBackfillState(env, settings, state);
+    await writeBackfillState(env, state);
     return { started: true, total: targets.length, state, requestUrl };
 }
 
@@ -532,7 +541,7 @@ export async function runNextBackfillBatch(env, { requestUrl = '', state: provid
     const state = providedState || normalizeBackfillState(settings);
     if (!state || state.status !== 'running') return { ran: 0, done: true, reason: 'idle' };
     if (state.chain >= BACKFILL_MAX_CHAIN) {
-        await writeBackfillState(env, settings, { ...state, status: 'done' });
+        await writeBackfillState(env, { ...state, status: 'done' });
         return { ran: 0, done: true, reason: 'chain-limit' };
     }
 
@@ -563,7 +572,7 @@ export async function runNextBackfillBatch(env, { requestUrl = '', state: provid
         chain: state.chain + 1,
         nextRunAt: null,
     };
-    await writeBackfillState(env, settings, nextState);
+    await writeBackfillState(env, nextState);
 
     if (remaining.length > 0 && requestUrl) {
         // 必须 await：不 await 的 fetch 会随本次调用结束被取消，链路就断了。
@@ -572,7 +581,7 @@ export async function runNextBackfillBatch(env, { requestUrl = '', state: provid
             await triggerNextBackfillHop(requestUrl, state.token);
         } catch (error) {
             console.warn('[NodePersistence] backfill hop failed:', error?.message || error);
-            await writeBackfillState(env, settings, {
+            await writeBackfillState(env, {
                 ...nextState,
                 nextRunAt: new Date(Date.now() + BACKFILL_RETRY_DELAY_MS).toISOString(),
             });
@@ -631,7 +640,7 @@ export async function completeNodeBackfill(env) {
     const settings = await readSettingsForBackfill(env);
     const state = normalizeBackfillState(settings);
     if (!state || state.status !== 'running') return false;
-    await writeBackfillState(env, settings, {
+    await writeBackfillState(env, {
         ...state,
         status: 'done',
         pendingIds: [],

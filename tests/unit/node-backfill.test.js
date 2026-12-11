@@ -159,4 +159,58 @@ describe('节点持久化：启用即全量回填（内部接口链）', () => {
         expect(result.ran).toBe(1);
         expect(state.airportFetches).toHaveLength(1);
     });
+
+    it('回填写回状态时不会覆盖批处理期间用户保存的设置', async () => {
+        const { startNodeBackfill, runNextBackfillBatch } = await import(
+            '../../functions/services/node-persistence-service.js'
+        );
+        state.subscriptions = subs(8);
+        const started = await startNodeBackfill({ MISUB_DB: {} }, { requestUrl: 'https://m/x' });
+
+        // 一批回填要拉 6 个机场、可持续十几秒：期间用户在页面上保存了设置。
+        // 只在抓取机场时模拟保存——回填链末尾的自触发请求发生在写回之后，不能算进去。
+        globalThis.fetch = vi.fn(async (input) => {
+            const url = typeof input === 'string' ? input : input.url;
+            if (url.includes('/api/internal/node-backfill')) {
+                return new Response(JSON.stringify({ success: true }), { status: 200 });
+            }
+            state.settings = { ...state.settings, FileName: '用户刚改的名字' };
+            return new Response('trojan://pass@a.example:443#HK', { status: 200 });
+        });
+
+        await runNextBackfillBatch(
+            { MISUB_DB: {} },
+            { requestUrl: 'https://m/x', state: started.state }
+        );
+
+        expect(state.settings.FileName).toBe('用户刚改的名字');
+        expect(state.settings.nodePersistenceBackfill.status).toBe('running');
+        expect(state.settings.nodePersistenceBackfill.pendingIds).toHaveLength(2);
+    });
+
+    it('同一订阅并发刷新时，后来者等到这次刷新的结果，而不是拿到没有 success 的「已跳过」', async () => {
+        const { refreshSubscriptionSnapshot } = await import(
+            '../../functions/services/node-persistence-service.js'
+        );
+        let releaseFetch;
+        globalThis.fetch = vi.fn(
+            () =>
+                new Promise((resolve) => {
+                    releaseFetch = () =>
+                        resolve(new Response('trojan://pass@a.example:443#HK', { status: 200 }));
+                })
+        );
+        const sub = subs(1)[0];
+        const env = { MISUB_DB: {} };
+
+        const first = refreshSubscriptionSnapshot(env, sub);
+        const second = refreshSubscriptionSnapshot(env, sub);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        releaseFetch();
+
+        const [firstResult, secondResult] = await Promise.all([first, second]);
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+        expect(firstResult.success).toBe(true);
+        expect(secondResult).toMatchObject({ success: true, nodeCount: 1 });
+    });
 });
