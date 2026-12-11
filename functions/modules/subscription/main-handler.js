@@ -17,7 +17,7 @@ import {
 } from '../config.js';
 import { createDisguiseResponse } from '../disguise-page.js';
 import {
-    generateCacheKey,
+    generateRequestVariantCacheKey,
     setCache,
     isSuspiciousNodeCountDrop,
     isLikelyPartialAggregateNodeList,
@@ -988,9 +988,12 @@ export async function handleMisubRequest(context) {
     const isChinaClient = clientCountryCode ? clientCountryCode === 'CN' : true;
 
     // === 缓存机制：快速响应客户端请求 ===
-    const cacheKey = generateCacheKey(
+    // exclude / rename / emoji 等请求级参数会改变生成结果：带参数的请求使用独立的缓存键，
+    // 否则处理后的节点会被写进共享缓存，串到随后不带参数的请求上。
+    const cacheKey = generateRequestVariantCacheKey(
         profileIdentifier ? 'profile' : 'token',
-        profileIdentifier || token
+        profileIdentifier || token,
+        { include: urlInclude, exclude: urlExclude, rename: urlRename, emoji: urlEmoji }
     );
 
     // 检查是否强制刷新（通过 URL 参数）
