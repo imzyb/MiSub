@@ -9,6 +9,7 @@ import {
     completeNodeBackfill,
     isNodePersistenceEnabled,
     refreshSubscriptionSnapshot,
+    SNAPSHOT_FETCH_TIMEOUT_MS,
 } from '../services/node-persistence-service.js';
 import { KV_KEY_SUBS, KV_KEY_SETTINGS, DEFAULT_SETTINGS, SYSTEM_CONSTANTS } from './config.js';
 import { selectCronSubscriptions } from './cron-selection.js';
@@ -141,7 +142,8 @@ export async function checkAndNotify(sub, settings, env) {
 
 /** Cron 刷新并发数与单订阅超时，供 /cron 与 /api/cron/trigger 共用 */
 export const CRON_REFRESH_CONCURRENCY = 6;
-export const CRON_REFRESH_TIMEOUT_MS = 15000;
+// /api/cron/status 把这个值展示为真实运行参数，必须与快照刷新实际使用的超时一致
+export const CRON_REFRESH_TIMEOUT_MS = SNAPSHOT_FETCH_TIMEOUT_MS;
 
 /**
  * 处理定时任务的通知更新（并行处理版本）

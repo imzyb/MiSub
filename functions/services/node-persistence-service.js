@@ -19,7 +19,8 @@ import { isSuspiciousNodeCountDrop } from './node-cache-service.js';
 import { applySubscriptionTransforms } from './subscription-node-transform.js';
 import { KV_KEY_SETTINGS } from '../modules/config.js';
 
-const DEFAULT_FETCH_TIMEOUT_MS = 18000;
+/** 单次快照拉取的超时（毫秒）；失败后最多再重试 1 次 */
+export const SNAPSHOT_FETCH_TIMEOUT_MS = 18000;
 const DEFAULT_REFRESH_LIMIT = 2;
 const LAZY_INIT_RETRY_BACKOFF_MS = 5 * 60 * 1000;
 
@@ -128,7 +129,7 @@ async function fetchRawNodesForSubscription(sub = {}) {
         {
             headers: { 'User-Agent': userAgent },
             redirect: 'follow',
-            signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS),
+            signal: AbortSignal.timeout(SNAPSHOT_FETCH_TIMEOUT_MS),
         },
         { maxRetries: 1 }
     );
