@@ -411,7 +411,7 @@
 
             <div
                 v-if="!isSelectionMode"
-                class="shrink-0 flex items-center gap-1 opacity-100 transition-opacity duration-200 group-hover:opacity-100 lg:opacity-0"
+                class="shrink-0 flex items-center gap-1 hover-reveal-lg transition-opacity duration-200"
             >
                 <button
                     @click.stop="emit('ping')"
