@@ -1,3 +1,7 @@
+/sw.js
+    ! Cache-Control
+    Cache-Control: no-store, no-cache, must-revalidate
+
 /*
     Cache-Control: no-cache
 
