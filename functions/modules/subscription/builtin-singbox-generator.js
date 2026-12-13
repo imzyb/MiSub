@@ -363,7 +363,7 @@ export function generateBuiltinSingboxConfig(nodeList, options = {}) {
     // 提取远程 Rule Set 定义 (Sing-Box 格式)
     const ruleSetsMap = getRemoteProviderDefinitions('singbox', rawRules, options);
     const ruleSets = [
-        getSingboxDnsRuleSet(),
+        getSingboxDnsRuleSet(options),
         ...Object.values(ruleSetsMap).filter((ruleSet) => ruleSet.tag !== SINGBOX_CN_RULE_SET),
     ];
 

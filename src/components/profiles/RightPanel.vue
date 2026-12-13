@@ -19,12 +19,30 @@
     const uiStore = useUIStore();
     const { t } = useI18n();
 
-    const formats = ['universal', 'Base64', 'Clash', 'Sing-Box', 'Surge', 'Loon'];
+    const formats = [
+        'universal',
+        'Base64',
+        'Clash',
+        'singbox-new',
+        'singbox-legacy',
+        'Surge',
+        'Loon',
+    ];
     const selectedFormat = ref('universal');
     const selectedId = ref('default');
 
-    const formatLabel = (format) =>
-        format === 'universal' ? t('dashboard.linkCard.universalFormat') : format;
+    const formatLabel = (format) => {
+        if (format === 'universal') return t('dashboard.linkCard.universalFormat');
+        if (format === 'singbox-new') return t('dashboard.linkCard.singboxNewFormat');
+        if (format === 'singbox-legacy') return t('dashboard.linkCard.singboxLegacyFormat');
+        return format;
+    };
+    const isSingboxFormat = computed(() =>
+        ['singbox-new', 'singbox-legacy'].includes(selectedFormat.value)
+    );
+    const singboxVersionLabel = computed(() =>
+        selectedFormat.value === 'singbox-legacy' ? 'sing-box 1.12–1.13' : 'sing-box 1.14+'
+    );
     const isStableToken = (value) =>
         typeof value === 'string' &&
         value.trim() === value &&
@@ -98,7 +116,14 @@
             return baseUrl;
         }
 
-        const targetMapping = { 'Sing-Box': 'singbox', QuanX: 'quanx' };
+        if (selectedFormat.value === 'singbox-new') {
+            return `${baseUrl}?singbox`;
+        }
+        if (selectedFormat.value === 'singbox-legacy') {
+            return `${baseUrl}?singbox&sbver=legacy`;
+        }
+
+        const targetMapping = { QuanX: 'quanx' };
         const formatKey = targetMapping[selectedFormat.value] || selectedFormat.value.toLowerCase();
         return `${baseUrl}?${formatKey}`;
     });
@@ -111,17 +136,24 @@
     // 它们仍用普通 https 订阅地址。所以只在格式选了 Sing-Box 时转成深链，
     // 其它格式保持原样，避免把其它客户端的扫码也搞坏。
     const qrLink = computed(() => {
-        if (selectedFormat.value !== 'Sing-Box' || !isLinkValid.value) {
+        if (!isSingboxFormat.value || !isLinkValid.value) {
             return subLink.value;
         }
-        const profileName =
+        const baseProfileName =
             selectedId.value === 'default'
                 ? 'MiSub'
-                : (props.profiles || []).find((p) => getProfileShareIdentifier(p) === selectedId.value)
-                      ?.name || 'MiSub';
+                : (props.profiles || []).find(
+                      (p) => getProfileShareIdentifier(p) === selectedId.value
+                  )?.name || 'MiSub';
+        const profileName = `${baseProfileName} (${singboxVersionLabel.value})`;
         return `sing-box://import-remote-profile?url=${encodeURIComponent(subLink.value)}#${encodeURIComponent(profileName)}`;
     });
 
+    const qrTitle = computed(() =>
+        isSingboxFormat.value
+            ? `${t('dashboard.linkCard.qrTitle')} · ${formatLabel(selectedFormat.value)}`
+            : t('dashboard.linkCard.qrTitle')
+    );
 </script>
 
 <template>
@@ -199,6 +231,9 @@
                         {{ formatLabel(format) }}
                     </button>
                 </div>
+                <p class="mt-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                    {{ t('dashboard.linkCard.singboxVersionHint') }}
+                </p>
             </div>
 
             <div class="relative list-item-animation" style="--delay-index: 4">
@@ -222,7 +257,7 @@
                     class="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1"
                 >
                     <button
-                        @click="$emit('qrcode', qrLink, t('dashboard.linkCard.qrTitle'))"
+                        @click="$emit('qrcode', qrLink, qrTitle)"
                         :disabled="!isLinkValid"
                         class="flex h-11 w-11 items-center justify-center misub-radius-md text-gray-500 dark:text-gray-400 transition-colors duration-200"
                         :class="

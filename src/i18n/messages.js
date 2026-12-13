@@ -711,6 +711,10 @@ export const messages = {
                 defaultSubscription: '默认订阅 (全部启用节点)',
                 selectFormat: '2. 选择格式',
                 universalFormat: '通用格式',
+                singboxNewFormat: 'Sing-Box 新版 1.14+',
+                singboxLegacyFormat: 'Sing-Box 旧版 1.12–1.13',
+                singboxVersionHint:
+                    '通用链接默认按 sing-box 新版 1.14+ 生成；使用 1.12–1.13 的客户端请选旧版链接或二维码。',
                 tokenNameMain: '主 Token',
                 tokenNameShare: '分享 Token',
                 configureTokenFirst: '请先在“设置”中配置固定的 {name}',
@@ -1458,6 +1462,10 @@ export const messages = {
         },
         copyLink: {
             autoDetect: '默认 (自动探测)',
+            singboxNew: 'Sing-Box 新版 1.14+',
+            singboxLegacy: 'Sing-Box 旧版 1.12–1.13',
+            singboxVersionHint:
+                '通用链接默认按 sing-box 新版 1.14+ 生成；1.12–1.13 请复制旧版链接。',
             tokenMissing: '请在设置中配置一个固定的"订阅组分享Token"',
             copied: '链接已复制到剪贴板！',
             copyFailed: '复制失败，请手动复制',
@@ -2668,6 +2676,10 @@ export const messages = {
                 defaultSubscription: 'Default subscription (all enabled nodes)',
                 selectFormat: '2. Select format',
                 universalFormat: 'Universal',
+                singboxNewFormat: 'Sing-Box 1.14+',
+                singboxLegacyFormat: 'Sing-Box 1.12–1.13',
+                singboxVersionHint:
+                    'Universal links use the sing-box 1.14+ format by default. For sing-box 1.12–1.13, choose the legacy link or QR code.',
                 tokenNameMain: 'main token',
                 tokenNameShare: 'share token',
                 configureTokenFirst: 'Set a fixed {name} in Settings first',
@@ -3460,6 +3472,10 @@ export const messages = {
         },
         copyLink: {
             autoDetect: 'Default (auto-detect)',
+            singboxNew: 'Sing-Box 1.14+',
+            singboxLegacy: 'Sing-Box 1.12–1.13',
+            singboxVersionHint:
+                'Universal links use sing-box 1.14+ by default; copy the legacy link for 1.12–1.13.',
             tokenMissing: 'Please configure a fixed "subscription group share token" in settings',
             copied: 'Link copied to clipboard!',
             copyFailed: 'Copy failed, please copy manually',

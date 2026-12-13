@@ -99,6 +99,49 @@ MATCH,MyGroup
         expect(fetch).not.toHaveBeenCalled();
     });
 
+    it('passes singboxLegacy through the template render parameter whitelist', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(
+                async () =>
+                    new Response(
+                        `
+ruleset=节点选择,https://example.com/custom-rules.srs
+[Proxy Group]
+节点选择 = select, HK-01, DIRECT
+
+[Rule]
+GEOIP,CN,DIRECT
+MATCH,节点选择
+`,
+                        { status: 200 }
+                    )
+            )
+        );
+
+        const result = await ProcessorService.renderOutput({
+            targetFormat: 'singbox',
+            combinedNodeList: NODE_LIST,
+            subName: 'Legacy Demo',
+            config: { UpdateInterval: 86400 },
+            builtinOptions: { ruleLevel: 'std', singboxLegacy: true },
+            templateSource: { kind: 'remote', value: 'https://example.com/template.ini' },
+            managedConfigUrl: 'https://example.com/sub?singbox&sbver=legacy',
+            storageAdapter,
+        });
+        const parsed = JSON.parse(result.content);
+
+        expect(result.contentType).toBe('application/json; charset=utf-8');
+        expect(parsed.route.rule_set.length).toBeGreaterThanOrEqual(3);
+        expect(
+            parsed.route.rule_set.every(
+                (ruleSet) =>
+                    ruleSet.download_detour === '🌐 DNS 出口' &&
+                    !Object.hasOwn(ruleSet, 'http_client')
+            )
+        ).toBe(true);
+    });
+
     it('renders remote Clash YAML profile templates by injecting MiSub nodes locally', async () => {
         vi.stubGlobal(
             'fetch',

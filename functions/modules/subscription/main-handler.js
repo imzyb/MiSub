@@ -422,6 +422,7 @@ export function buildExternalSubconverterUrl({
             'builtin',
             'clash',
             'singbox',
+            'sbver',
             'surge',
             'loon',
             'quanx',
@@ -539,6 +540,9 @@ export function resolveBuiltinRequestOptions({ searchParams, userAgent = '' } = 
         searchParams: params,
         hiddifyCompatible: isHiddifyAgent(userAgent),
         dnsMode: dnsMode.toLowerCase() === 'polluted' ? 'polluted' : 'clean',
+        // ?singbox 默认面向 sing-box 1.14+；只有显式 sbver=legacy 才生成
+        // 1.12–1.13 可识别的 download_detour 字段。缺省/非法值都保持新版。
+        singboxLegacy: (params.get('sbver') || '').toLowerCase() === 'legacy',
     };
 }
 
