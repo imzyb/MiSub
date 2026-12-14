@@ -173,3 +173,62 @@ describe('readCollectionStrictly：供读-改-写入口使用的严格读取', (
         }
     });
 });
+
+// 「读出设置 → 合并 → 整包写回」同样要区分「没有设置」和「读失败」：
+// get 在两种情况下都返回 null，据此写回会清空全部设置。
+describe('readSettingsStrictly：供「读出设置再整包写回」使用的严格读取', () => {
+    const SETTINGS = { mytoken: 'user-token', storageType: 'kv', FileName: 'a.yaml' };
+
+    it('KV：返回设置；键不存在返回 null；读失败时抛错', async () => {
+        const { kv, store } = createKv();
+        store.set('worker_settings_v1', JSON.stringify(SETTINGS));
+        const adapter = StorageFactory.createAdapter({ MISUB_KV: kv }, STORAGE_TYPES.KV);
+
+        expect(await adapter.readSettingsStrictly()).toEqual(SETTINGS);
+
+        store.delete('worker_settings_v1');
+        expect(await adapter.readSettingsStrictly()).toBeNull();
+
+        kv.failReads = true;
+        await expect(adapter.readSettingsStrictly()).rejects.toThrow('KV GET failed');
+    });
+
+    // 每个场景用独立的数据库对象；first 收到绑定的行键，与真实的 D1 一致
+    const createD1SettingsAdapter = (first) =>
+        StorageFactory.createAdapter(
+            { MISUB_DB: { prepare: () => ({ bind: (key) => ({ first: () => first(key) }) }) } },
+            STORAGE_TYPES.D1
+        );
+
+    it('D1：返回设置；没有这一行返回 null', async () => {
+        // 设置行以遗留的 'main' 为键存放（与 get / put 的键映射一致），不是 KV 的键名
+        expect(
+            await createD1SettingsAdapter(async (key) =>
+                key === 'main' ? { data: JSON.stringify(SETTINGS) } : null
+            ).readSettingsStrictly()
+        ).toEqual(SETTINGS);
+        expect(await createD1SettingsAdapter(async () => null).readSettingsStrictly()).toBeNull();
+    });
+
+    it('D1：表不存在返回 null（尚未初始化）', async () => {
+        const adapter = createD1SettingsAdapter(async () => {
+            throw new Error('D1_ERROR: no such table: settings: SQLITE_ERROR');
+        });
+
+        expect(await adapter.readSettingsStrictly()).toBeNull();
+    });
+
+    it('D1：其他读失败抛错', async () => {
+        const errorSpy = console.error;
+        console.error = () => {};
+        const adapter = createD1SettingsAdapter(async () => {
+            throw new Error('D1_ERROR: network timeout');
+        });
+
+        try {
+            await expect(adapter.readSettingsStrictly()).rejects.toThrow('network timeout');
+        } finally {
+            console.error = errorSpy;
+        }
+    });
+});

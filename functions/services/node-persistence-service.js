@@ -472,10 +472,34 @@ async function readSettingsForBackfill(env) {
     }
 }
 
+/**
+ * 严格读取最新设置：读失败时抛错。
+ * readSettingsForBackfill 把读失败也当成「没有设置」返回空对象，
+ * 据此整包写回会清空令牌、存储类型等全部设置。
+ */
+async function readLatestSettingsStrictly(env) {
+    const storageAdapter = StorageFactory.createAdapter(env, await StorageFactory.getStorageType(env));
+    if (typeof storageAdapter.readSettingsStrictly !== 'function') {
+        // 适配器不支持严格读取时保持原有行为
+        return readSettingsForBackfill(env);
+    }
+    return (await storageAdapter.readSettingsStrictly()) || {};
+}
+
 async function writeBackfillState(env, state) {
     // 写回前重读设置：一批回填要拉多个机场、可持续十几秒，
     // 用批开始时的旧快照整包写回会把用户期间在页面上保存的设置覆盖掉。
-    const latestSettings = await readSettingsForBackfill(env);
+    // 读不到最新设置就不能写：这一批的进度留到下次触发再记。
+    let latestSettings;
+    try {
+        latestSettings = await readLatestSettingsStrictly(env);
+    } catch (readError) {
+        console.warn(
+            '[NodePersistence] 读取最新设置失败，跳过回填状态写回:',
+            readError?.message || readError
+        );
+        return null;
+    }
     const storageAdapter = StorageFactory.createAdapter(env, await StorageFactory.getStorageType(env));
     const nextSettings = { ...latestSettings, nodePersistenceBackfill: state };
     await storageAdapter.put(KV_KEY_SETTINGS, nextSettings);

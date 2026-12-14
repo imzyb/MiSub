@@ -328,6 +328,17 @@ class KVStorageAdapter {
         return Array.isArray(parsed) ? parsed : [];
     }
 
+    /**
+     * 严格读取设置：存储读失败时抛错。get 把读失败也当成「没有设置」返回 null，
+     * 调用方若据此把设置整包写回，会清空全部设置。
+     */
+    async readSettingsStrictly() {
+        const raw = await this.kv.get(DATA_KEYS.SETTINGS);
+        if (raw === null || raw === undefined) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : null;
+    }
+
     async updateSubscriptionById(id, updater) {
         const all = await this.readCollectionStrictly(DATA_KEYS.SUBSCRIPTIONS);
         const index = all.findIndex((item) => item.id === id);
@@ -627,6 +638,26 @@ class D1StorageAdapter {
                 throw error;
             })
         );
+    }
+
+    /**
+     * 严格读取设置：读失败时抛错。只有「表不存在」（D1 尚未初始化）才算没有设置；
+     * get 把其他读失败也当成 null，据此整包写回会清空全部设置。
+     */
+    async readSettingsStrictly() {
+        try {
+            // 与 get / put 走同一套键映射：设置行以遗留的 'main' 为键存放，不是 KV 的键名
+            const { queryField, queryValue } = this._parseKey(DATA_KEYS.SETTINGS);
+            const result = await this.db
+                .prepare(`SELECT value as data FROM settings WHERE ${queryField} = ?`)
+                .bind(queryValue)
+                .first();
+            return result ? JSON.parse(result.data) : null;
+        } catch (error) {
+            if (isMissingTableError(error)) return null;
+            console.error('[D1] Failed to read settings:', error);
+            throw error;
+        }
     }
 
     async getAllSubscriptions() {
@@ -1092,6 +1123,10 @@ class NoopStorageAdapter {
     // 没有绑定任何存储：集合确实为空
     async readCollectionStrictly() {
         return [];
+    }
+    // 没有绑定任何存储：确实没有设置
+    async readSettingsStrictly() {
+        return null;
     }
 }
 
