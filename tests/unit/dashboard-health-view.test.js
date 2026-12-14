@@ -68,6 +68,7 @@ function mountDashboard(locale = 'zh-CN') {
                 BulkImportModal: true,
                 ProfileModal: true,
                 QRCodeModal: true,
+                LogModal: true,
                 RouterLink: { template: '<a><slot /></a>' },
             },
         },
@@ -123,6 +124,16 @@ describe('DashboardView 待处理事项', () => {
         expect(wrapper.vm.showLogModal).toBe(true);
         // A secondary action must never navigate.
         expect(pushMock).not.toHaveBeenCalled();
+    });
+
+    // LogModal is an async component that the view renders unconditionally, so every
+    // mount kicks off a dynamic import. Without a stub the tests finish before it
+    // resolves; under full-suite load vitest tears the environment down mid-import and
+    // exits 1 with unhandled errors even though every test passed.
+    it('stubs the async log modal instead of loading it for real', () => {
+        const wrapper = mountDashboard();
+
+        expect(wrapper.find('log-modal-stub').exists()).toBe(true);
     });
 
     // Regression: exceeding four items silently hid the remainder.
