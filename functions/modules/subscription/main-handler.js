@@ -1244,12 +1244,13 @@ export async function handleMisubRequest(context) {
 
     // [Outage Guard] 有订阅源却一个节点都没产出（上游全部失败、或返回的根本不是节点）时，
     // 「200 + 空内容」会被订阅客户端当成一次成功更新，直接清空现有节点。
-    // 返回 503 让客户端保留上一次的结果。没有任何 HTTP 订阅源时输出为空是正常情况，不适用。
+    // 返回 503 让客户端保留上一次的结果。没有任何 HTTP 订阅源、或节点是被用户配置的
+    // 过滤规则排除掉的时候，输出为空是正常情况，不适用。
     const generationStats = context.generationStats;
     const isUpstreamOutage =
         !combinedNodeList.trim() &&
         generationStats?.sourceCount > 0 &&
-        !(generationStats.upstreamSuccessCount > 0);
+        !(generationStats.upstreamAvailableCount > 0);
     if (isUpstreamOutage) {
         const errorMessage = `所有订阅源均不可用（${generationStats.sourceCount} 个）`;
         console.warn(`[MiSub Nodes] ${errorMessage}，返回 503 而不是空内容`);

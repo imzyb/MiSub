@@ -731,6 +731,9 @@ export async function generateCombinedNodeList(
     );
     const limiter = createConcurrencyLimiter(FETCH_CONFIG.CONCURRENCY);
     let upstreamSuccessCount = 0; // 追踪真正从远程拉取成功的订阅数（不含 per-sub 缓存回退）
+    // 过滤前拿到过可用节点的订阅数（含 per-sub 缓存回退与 D1 快照）。订阅源的 include/exclude
+    // 与算子链把节点清空是配置的预期结果，不算上游故障；判断上游是否故障看这个数。
+    let upstreamAvailableCount = 0;
 
     /**
      * 获取单个订阅内容
@@ -764,6 +767,8 @@ export async function generateCombinedNodeList(
                 recordEmptyRuntimeInfo();
                 return '';
             }
+            // 快照入库时已套用过该订阅的过滤：过滤后为空也是预期结果，上游本身是好的
+            upstreamAvailableCount += 1;
             recordCurrentRequestRuntimeInfo(context, sub, {
                 nodeCount: snapshot.nodeCount,
                 userInfo: snapshot.userInfo,
@@ -786,6 +791,17 @@ export async function generateCombinedNodeList(
         const readCacheEntry = async () => {
             if (!cacheEnabled) return null;
             return readSubscriptionNodeCache(storage, sub);
+        };
+        // 保护性缓存里还有节点时，这次输出不会因为上游故障而变空
+        const markAvailable = (nodes) => {
+            if (Array.isArray(nodes) && nodes.filter(isRealProxyNode).length > 0) {
+                upstreamAvailableCount += 1;
+            }
+        };
+        const serveFromCache = async () => {
+            const cachedNodes = await readCachedNodes();
+            markAvailable(cachedNodes);
+            return cachedNodes.join('\n');
         };
         // 旧缓存没有指纹时视为"配置未变化"，保持原有的截断保护行为
         const hasFilterConfigChanged = (cached) =>
@@ -835,7 +851,7 @@ export async function generateCombinedNodeList(
 
             if (!response.ok) {
                 recordEmptyRuntimeInfo();
-                return (await readCachedNodes()).join('\n');
+                return serveFromCache();
             }
             const buffer = await response.arrayBuffer();
             let text = new TextDecoder('utf-8').decode(buffer);
@@ -877,15 +893,23 @@ export async function generateCombinedNodeList(
                 console.warn(
                     `[Subscription] Rejecting suspicious node-count drop for ${sub.id || sub.url} (${knownNodeCount} known -> ${upstreamRealNodeCount} fetched)`
                 );
-                if (cachedNodes.length > 0) return cachedNodes.join('\n');
+                if (cachedNodes.length > 0) {
+                    markAvailable(cachedNodes);
+                    return cachedNodes.join('\n');
+                }
                 // Do not write nodeCount=0 here: this response is suspicious,
                 // not evidence that the subscription has no usable nodes.
                 return '';
             }
+            // 上游返回了可用节点且未被骤降保护否决：之后节点再被清空只能是用户配置的过滤
+            if (upstreamRealNodeCount > 0) upstreamAvailableCount += 1;
             if (cacheEnabled && realNodes.length === 0) {
                 // 过滤条件变化后命中 0 节点是配置的预期结果，不能回退旧配置的缓存节点
                 const cached = await readCacheEntry();
-                if (!hasFilterConfigChanged(cached)) return (cached?.nodes || []).join('\n');
+                if (!hasFilterConfigChanged(cached)) {
+                    markAvailable(cached?.nodes || []);
+                    return (cached?.nodes || []).join('\n');
+                }
             } else if (cacheEnabled) {
                 const cached = await readCacheEntry();
                 if (
@@ -933,7 +957,7 @@ export async function generateCombinedNodeList(
                 : validNodes.join('\n');
         } catch (e) {
             recordEmptyRuntimeInfo();
-            return (await readCachedNodes()).join('\n');
+            return serveFromCache();
         }
     };
 
@@ -1033,6 +1057,7 @@ export async function generateCombinedNodeList(
                 successCount,
                 failCount,
                 upstreamSuccessCount,
+                upstreamAvailableCount,
                 duration: endTime - (context.startTime || Date.now()),
             };
         }
