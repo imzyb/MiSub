@@ -78,13 +78,15 @@ MiSub 前后端开发约定。所有新代码与重构应遵循本页约定；�
 ## Testing
 
 - 测试文件统一放在单元测试目录，kebab-case 命名；全局测试环境负责补齐浏览器存储 API 的内存实现。
-- 当前基线：234 个测试文件、1409 个用例全绿（`npx vitest run`，2026-12-14 实测）。
+- 当前基线：236 个测试文件、1429 个用例全绿（`npx vitest run`，2026-12-14 实测）。
 - 单条用例超时为 15 秒（`vitest.config.js`）：整包并发时入口与订阅链路的模块图很大，默认的 5 秒会出现「单独跑能过」的假失败。
 - 行为变更用 TDD：先写复现失败的测试，再修复，再跑针对性测试。
 - 涉及外部资源（订阅 URL、cookie、token、webhook）必须使用脱敏后的样例数据，**禁止真实凭据进入测试 / 提交**。
 - 新增 / 改动功能要配对应守卫测试，命名沿用既有约定：外部管理 API、国际化渲染、节点持久化、订阅标识解析各有固定的命名前缀。
+- 改动存储适配层的 SQL、行键或序列化时，要有用 Miniflare 跑真实 D1 / KV 的用例（写法见 `telegram-d1-row-level.test.js`、`storage-settings-strict-read.test.js`）。假的对象库只验证调用形态，查不出绑错了行键这类错误。
+- 用例里 mount 的组件若含 `defineAsyncComponent` 的子组件，要把它一并 stub 掉。异步组件每次 mount 都会触发一次真实的动态 import，用例不等它加载完就结束；整包并发时会在环境销毁后报未处理错误，测试全部通过但退出码为 1。
 - 提交前必跑：
-    - `npm run test:run`（全量，基线 234 文件 / 1409 用例全绿）
+    - `npm run test:run`（全量，基线 236 文件 / 1429 用例全绿）
     - `npm run build`
     - 可选 `npm run test:coverage` 看覆盖率（v8 引擎）。依赖 `@vitest/coverage-v8`，它的版本必须与 `vitest` 完全一致，升级时一起升；v8 provider 解析不了 `.vue` 单文件组件，这些文件会被排除并打印警告，`.js` 源码的覆盖率正常。
 
