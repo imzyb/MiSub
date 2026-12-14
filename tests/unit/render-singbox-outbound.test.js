@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { DNS_PROXY_GROUP } from '../../functions/modules/subscription/safe-dns.js';
 import { renderSingboxFromIniTemplate } from '../../functions/modules/subscription/template-pipeline.js';
 
 // 模板路径的 sing-box 渲染结果必须符合 sing-box 的字段约束：
@@ -63,6 +64,27 @@ function render(template = TEMPLATE, proxies = PROXIES) {
             targetFormat: 'singbox',
         })
     );
+}
+
+/** 列出指向不存在出站的引用：任何一条都会让 sing-box 拒绝整份配置 */
+function collectDanglingReferences(config) {
+    const tags = new Set(config.outbounds.map((outbound) => outbound.tag));
+    const dangling = [];
+    const check = (source, target) => {
+        if (target && !tags.has(target)) dangling.push(`${source} -> ${target}`);
+    };
+
+    config.outbounds.forEach((outbound) => {
+        (outbound.outbounds || []).forEach((member) => check(`出站 ${outbound.tag}`, member));
+        check(`出站 ${outbound.tag} 的 default`, outbound.default);
+    });
+    config.route.rules.forEach((rule) => check('路由规则', rule.outbound));
+    check('route.final', config.route.final);
+    (config.route.rule_set || []).forEach((ruleSet) =>
+        check(`规则集 ${ruleSet.tag}`, ruleSet.download_detour)
+    );
+    (config.dns?.servers || []).forEach((server) => check(`DNS ${server.tag}`, server.detour));
+    return dangling;
 }
 
 describe('模板路径 sing-box 渲染器', () => {
@@ -139,17 +161,85 @@ describe('模板路径 sing-box 渲染器', () => {
         });
     });
 
-    it('不支持的节点不留下悬空引用，空组被剔除且不再被其他组引用', () => {
+    it('不支持的节点不留下悬空引用，没有可用成员的组用兜底成员顶替', () => {
         const parsed = render();
         const byTag = (tag) => parsed.outbounds.find((outbound) => outbound.tag === tag);
 
         expect(parsed.outbounds.some((outbound) => outbound.type === 'snell')).toBe(false);
-        expect(byTag('只剩不支持')).toBeUndefined();
-        expect(byTag('引用空组')?.outbounds).toEqual(['DIRECT']);
+        // 与内置生成器一致：组不剔除（否则引用它的规则会悬空），改为直连兜底
+        expect(byTag('只剩不支持')).toMatchObject({ type: 'urltest', outbounds: ['DIRECT'] });
+        expect(byTag('引用空组')?.outbounds).toEqual(['只剩不支持', 'DIRECT']);
     });
 
-    it('所有策略组成员与 route.final 都指向真实存在的出站', () => {
+    it('只含 DIRECT 的 fallback 组保留为直连，引用它的规则不受影响', () => {
+        const parsed = render(`
+[Proxy Group]
+故障转移 = fallback, DIRECT
+
+[Rule]
+DOMAIN-SUFFIX,example.com,故障转移
+MATCH,故障转移
+`);
+        const fallback = parsed.outbounds.find((outbound) => outbound.tag === '故障转移');
+
+        expect(fallback).toMatchObject({ type: 'urltest', outbounds: ['DIRECT'] });
+        expect(parsed.route.final).toBe('故障转移');
+        expect(
+            parsed.route.rules.some(
+                (rule) => rule.domain_suffix?.[0] === 'example.com' && rule.outbound === '故障转移'
+            )
+        ).toBe(true);
+    });
+
+    it('规则指向不存在的出站时丢弃这条规则，REJECT-DROP 归一为 REJECT', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const parsed = render(`
+[Proxy Group]
+能用 = select, VlessTLS, DIRECT
+
+[Rule]
+DOMAIN-SUFFIX,example.com,SnellNode
+DOMAIN-SUFFIX,ads.example,REJECT-DROP
+MATCH,能用
+`);
+        // 模型还会注入 AI 分流规则，这里只看模板里写的那两条
+        const templateRules = parsed.route.rules.filter((rule) =>
+            ['example.com', 'ads.example'].some((domain) => rule.domain_suffix?.includes(domain))
+        );
+
+        // SnellNode 不是 sing-box 出站；拦截规则不能跟着丢，否则广告流量会走 final
+        expect(templateRules).toEqual([{ domain_suffix: ['ads.example'], outbound: 'REJECT' }]);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('SnellNode'));
+    });
+
+    it('没有任何可用节点时，DNS 出口组保留为拒绝，detour 不悬空', () => {
+        const parsed = render(TEMPLATE, []);
+
+        expect(collectDanglingReferences(parsed)).toEqual([]);
+        expect(parsed.outbounds.find((outbound) => outbound.tag === DNS_PROXY_GROUP)).toMatchObject(
+            { type: 'urltest', outbounds: ['REJECT'] }
+        );
+    });
+
+    it('只互相引用的策略组各自兜底，不会成环', () => {
+        const parsed = render(`
+[Proxy Group]
+甲 = url-test, 乙
+乙 = select, 甲
+
+[Rule]
+MATCH,甲
+`);
+        const byTag = (tag) => parsed.outbounds.find((outbound) => outbound.tag === tag);
+
+        expect(collectDanglingReferences(parsed)).toEqual([]);
+        expect(byTag('甲')?.outbounds).toEqual(['DIRECT']);
+        expect(byTag('乙')?.outbounds).toEqual(['DIRECT']);
+    });
+
+    it('所有出站引用都指向真实存在的出站', () => {
         const parsed = render();
+        expect(collectDanglingReferences(parsed)).toEqual([]);
         const tags = new Set(parsed.outbounds.map((outbound) => outbound.tag));
         const outboundTypes = new Set([
             'direct',
