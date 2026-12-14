@@ -35,7 +35,7 @@ vi.mock('../../functions/modules/utils.js', () => ({
 const WEBHOOK_SECRET = 'secret-token';
 const NODE_LINES = ['trojan://pass@a.example.com:443#A', 'trojan://pass@b.example.com:443#B'];
 
-function createState() {
+function createState({ type = 'd1' } = {}) {
     const state = {
         settings: {
             telegram_push_config: {
@@ -53,6 +53,8 @@ function createState() {
         profiles: [],
     };
     const adapter = {
+        // 行级存储（d1）新增时逐条写入；KV 是整包存储，读一次、写一次
+        type,
         get: vi.fn(async () => state.settings),
         put: vi.fn(async () => true),
         getAllSubscriptions: vi.fn(async () => state.subscriptions),
@@ -76,8 +78,8 @@ function createRequest(text) {
     });
 }
 
-async function runImport(text) {
-    const { adapter } = createState();
+async function runImport(text, options) {
+    const { adapter } = createState(options);
     createAdapter.mockReturnValue(adapter);
     global.fetch = vi.fn(
         async () => new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 })
@@ -115,6 +117,18 @@ describe('Telegram /import', () => {
         // D1 行级存储下，整包 put 会落进 'main' 行：之后删除订阅不会清理它，已删订阅会“复活”
         expect(adapter.put).not.toHaveBeenCalledWith('misub_subscriptions_v1', expect.anything());
         expect(replies.some((text) => text.includes('成功导入 2 个节点'))).toBe(true);
+    });
+
+    it('KV 是整包存储：读一次、写一次，不逐条写同一个键', async () => {
+        const { adapter } = await runImport(
+            `/import ${Buffer.from(NODE_LINES.join('\n')).toString('base64')}`,
+            { type: 'kv' }
+        );
+
+        expect(adapter.putSubscription).not.toHaveBeenCalled();
+        expect(adapter.putAllSubscriptions).toHaveBeenCalledTimes(1);
+        const savedUrls = adapter.putAllSubscriptions.mock.calls[0][0].map((item) => item.url);
+        expect(savedUrls).toEqual(['https://x.example/sub', ...NODE_LINES]);
     });
 
     it('拒绝抓取私网/本机地址的订阅链接', async () => {

@@ -63,6 +63,47 @@ function persistAllSubscriptions(storageAdapter, items) {
         : storageAdapter.putAllSubscriptions(items);
 }
 
+/**
+ * 追加新条目。
+ * - D1 是行级存储：逐条 upsert 即可，不替换整张表，也就不会与网页端同时写入时互相覆盖。
+ *   直接写整个数组会落进 legacy 'main' 行，之后网页端删除订阅时不会清理它，已删除的订阅会「复活」。
+ * - 其余存储（KV）是整包存储：读一次、写一次。不能逐条写入——
+ *   每条都会重写整个集合，而 KV 同一个键每秒只能写一次。
+ */
+async function appendSubscriptions(storageAdapter, addedItems, getNextList) {
+    if (storageAdapter.type === 'd1' && typeof storageAdapter.putSubscription === 'function') {
+        for (const item of addedItems) {
+            await storageAdapter.putSubscription(item);
+        }
+        return;
+    }
+    await storageAdapter.putAllSubscriptions(await getNextList());
+}
+
+/**
+ * 严格读取集合：读失败时抛错，而不是返回空集合。
+ * 机器人会按读到的列表整包替换集合（订阅在 D1 下、订阅组在 KV 下都是整体覆盖）：
+ * 把「读失败得到的空集合」当成现状写回去，其余条目会被全部删除。
+ * 适配器不支持严格读取时退回普通读取，保持原有行为。
+ */
+async function readCollectionOrThrow(storageAdapter, key, fallbackRead) {
+    if (typeof storageAdapter.readCollectionStrictly !== 'function') {
+        return fallbackRead();
+    }
+    try {
+        return await storageAdapter.readCollectionStrictly(key);
+    } catch (readError) {
+        console.error(`[Telegram Push] 读取 ${key} 失败:`, readError?.message || readError);
+        throw new Error('存储暂时不可用，为避免覆盖现有数据已取消本次操作，请稍后重试');
+    }
+}
+
+const readAllSubscriptions = (storageAdapter) =>
+    readCollectionOrThrow(storageAdapter, KV_KEY_SUBS, () => storageAdapter.getAllSubscriptions());
+
+const readAllProfiles = (storageAdapter) =>
+    readCollectionOrThrow(storageAdapter, KV_KEY_PROFILES, () => storageAdapter.getAllProfiles());
+
 async function getCachedStorageAdapter(env, cache) {
     if (!cache.storageAdapter) {
         cache.storageAdapter = await getStorageAdapter(env);
@@ -80,14 +121,14 @@ async function getCachedSettings(env, cache) {
 async function getCachedSubscriptions(env, cache) {
     if (cache.subscriptions !== undefined) return cache.subscriptions;
     const storageAdapter = await getCachedStorageAdapter(env, cache);
-    cache.subscriptions = await storageAdapter.getAllSubscriptions();
+    cache.subscriptions = await readAllSubscriptions(storageAdapter);
     return cache.subscriptions;
 }
 
 async function getCachedProfiles(env, cache) {
     if (cache.profiles !== undefined) return cache.profiles;
     const storageAdapter = await getCachedStorageAdapter(env, cache);
-    cache.profiles = await storageAdapter.getAllProfiles();
+    cache.profiles = await readAllProfiles(storageAdapter);
     return cache.profiles;
 }
 
@@ -921,7 +962,7 @@ async function showGroupMissing(callbackQuery, env) {
  */
 async function getUserNodes(userId, env) {
     const storageAdapter = await getStorageAdapter(env);
-    const allSubscriptions = await storageAdapter.getAllSubscriptions();
+    const allSubscriptions = await readAllSubscriptions(storageAdapter);
 
     // 检查用户是否在白名单中
     const config = await getTelegramPushConfig(env);
@@ -943,7 +984,7 @@ async function getUserNodes(userId, env) {
  */
 async function getNodesWithMapping(userId, env) {
     const storageAdapter = await getStorageAdapter(env);
-    const allSubscriptions = await storageAdapter.getAllSubscriptions();
+    const allSubscriptions = await readAllSubscriptions(storageAdapter);
 
     const config = await getTelegramPushConfig(env);
     const permission = checkUserPermission(userId, config);
@@ -1384,7 +1425,7 @@ async function handleDeleteCommand(chatId, userId, args, env) {
 
         // 3. 清理订阅组中的引用
         try {
-            const profiles = await storageAdapter.getAllProfiles();
+            const profiles = await readAllProfiles(storageAdapter);
             if (profiles.length > 0) {
                 let profilesUpdated = false;
                 const idsToRemove = new Set(deletedIds);
@@ -2064,11 +2105,10 @@ async function handleImportCommand(chatId, userId, args, env) {
             created_at: new Date().toISOString(),
         }));
 
-        // 逐条 upsert：直接 put(KV_KEY_SUBS, 整个数组) 在 D1 行级模式下会落进 legacy 'main' 行，
-        // 之后 Web 端删除订阅时不会清理这一行，已删除的订阅会“复活”。
-        for (const node of addedNodes) {
-            await storageAdapter.putSubscription(node);
-        }
+        await appendSubscriptions(storageAdapter, addedNodes, async () => [
+            ...(await readAllSubscriptions(storageAdapter)),
+            ...addedNodes,
+        ]);
 
         await sendTelegramMessage(
             chatId,
@@ -2472,11 +2512,11 @@ async function handleNodeInput(chatId, text, userId, env, requestCache = null, o
             return createJsonResponse({ ok: true });
         }
 
-        await persistAllSubscriptions(storageAdapter, allSubscriptions);
+        await appendSubscriptions(storageAdapter, addedNodes, async () => allSubscriptions);
 
         // [Verification] Read-Your-Writes Check
         try {
-            const verifySubs = await storageAdapter.getAllSubscriptions();
+            const verifySubs = await readAllSubscriptions(storageAdapter);
             const isVerified = addedNodes.every((added) =>
                 verifySubs.some((s) => s.id === added.id)
             );
@@ -2493,7 +2533,7 @@ async function handleNodeInput(chatId, text, userId, env, requestCache = null, o
         let boundProfileName = '';
         const boundProfileId = getUserBoundProfileId(config, userId);
         if (boundProfileId) {
-            const profiles = await storageAdapter.getAllProfiles();
+            const profiles = await readAllProfiles(storageAdapter);
             const targetProfile = profiles.find((p) => p.id === boundProfileId);
 
             if (targetProfile) {
@@ -3078,7 +3118,7 @@ async function handleCallbackQuery(callbackQuery, env, request, requestCache = n
                         }
                     }
 
-                    const profiles = await storageAdapter.getAllProfiles();
+                    const profiles = await readAllProfiles(storageAdapter);
                     const settings = (await storageAdapter.get(KV_KEY_SETTINGS)) || {};
                     const config = settings.telegram_push_config || {};
 
@@ -3176,7 +3216,7 @@ async function handleCallbackQuery(callbackQuery, env, request, requestCache = n
                     const allNodes = await getUserNodes(userId, env);
                     const userNodes = allNodes.filter((n) => !/^https?:\/\//i.test(n.url || ''));
 
-                    const profiles = await storageAdapter.getAllProfiles();
+                    const profiles = await readAllProfiles(storageAdapter);
                     const settings = (await storageAdapter.get(KV_KEY_SETTINGS)) || {};
                     const config = settings.telegram_push_config || {};
 
@@ -3215,7 +3255,7 @@ async function handleCallbackQuery(callbackQuery, env, request, requestCache = n
                     const allNodes = await getUserNodes(userId, env);
                     const userNodes = allNodes.filter((n) => !/^https?:\/\//i.test(n.url || ''));
 
-                    const profiles = await storageAdapter.getAllProfiles();
+                    const profiles = await readAllProfiles(storageAdapter);
                     const settings = (await storageAdapter.get(KV_KEY_SETTINGS)) || {};
                     const config = settings.telegram_push_config || {};
 
@@ -3252,7 +3292,7 @@ async function handleCallbackQuery(callbackQuery, env, request, requestCache = n
                     const allNodes = await getUserNodes(userId, env);
                     const subs = allNodes.filter((n) => /^https?:\/\//i.test(n.url || ''));
 
-                    const profiles = await storageAdapter.getAllProfiles();
+                    const profiles = await readAllProfiles(storageAdapter);
                     const settings = (await storageAdapter.get(KV_KEY_SETTINGS)) || {};
                     const config = settings.telegram_push_config || {};
 
@@ -3290,7 +3330,7 @@ async function handleCallbackQuery(callbackQuery, env, request, requestCache = n
                     const allNodes = await getUserNodes(userId, env);
                     const subs = allNodes.filter((n) => /^https?:\/\//i.test(n.url || ''));
 
-                    const profiles = await storageAdapter.getAllProfiles();
+                    const profiles = await readAllProfiles(storageAdapter);
                     const settings = (await storageAdapter.get(KV_KEY_SETTINGS)) || {};
                     const config = settings.telegram_push_config || {};
 
@@ -3365,7 +3405,7 @@ async function handleCallbackQuery(callbackQuery, env, request, requestCache = n
                         if (isSub) {
                             // Find original index in KV_KEY_SUBS to update
                             // Since targetList is filtered, we need to find the item in the original storage
-                            const originalSubs = await storageAdapter.getAllSubscriptions();
+                            const originalSubs = await readAllSubscriptions(storageAdapter);
                             // Match by ID if possible, or some unique property.
                             // Subscription objects usually have IDs.
                             const subToUpdate = originalSubs.find((s) => s.id === targetItem.id);
@@ -3473,7 +3513,7 @@ async function handleCallbackQuery(callbackQuery, env, request, requestCache = n
                         if (type === 'sub') {
                             // Create separate handleDeleteSub logic or direct DB manipulation safely
                             const storageAdapter = await getStorageAdapter(env);
-                            const originalSubs = await storageAdapter.getAllSubscriptions();
+                            const originalSubs = await readAllSubscriptions(storageAdapter);
                             const realIdx = originalSubs.findIndex((s) => s.id === targetItem.id);
 
                             if (realIdx !== -1) {
