@@ -69,17 +69,20 @@ function hashString(value) {
 }
 
 export function buildNodeConfigFingerprint(sub = {}) {
-    return hashString(
-        JSON.stringify({
-            url: String(sub.url || '').trim(),
-            customUserAgent: String(sub.customUserAgent || '').trim(),
-            fetchProxy: String(sub.fetchProxy || '').trim(),
-            plusAsSpace: sub.plusAsSpace === true,
-            exclude: String(sub.exclude || '').trim(),
-            operators: Array.isArray(sub.operators) ? sub.operators : [],
-            nodeTransform: sub.nodeTransform || null,
-        })
-    );
+    const config = {
+        url: String(sub.url || '').trim(),
+        customUserAgent: String(sub.customUserAgent || '').trim(),
+        fetchProxy: String(sub.fetchProxy || '').trim(),
+        plusAsSpace: sub.plusAsSpace === true,
+        exclude: String(sub.exclude || '').trim(),
+        operators: Array.isArray(sub.operators) ? sub.operators : [],
+        nodeTransform: sub.nodeTransform || null,
+    };
+    // include 同样参与过滤，改了它快照必须失效。没有 include 时不加这个键，
+    // 保持原有结构：否则升级后存量快照的指纹全部对不上，会被整体重新拉取。
+    const include = typeof sub.include === 'string' ? sub.include.trim() : '';
+    if (include) config.include = include;
+    return hashString(JSON.stringify(config));
 }
 
 export function isNodePersistenceAvailable(env, settings = {}) {
