@@ -114,7 +114,12 @@ async function getCachedStorageAdapter(env, cache) {
 async function getCachedSettings(env, cache) {
     if (cache.settings !== undefined) return cache.settings;
     const storageAdapter = await getCachedStorageAdapter(env, cache);
-    cache.settings = (await storageAdapter.get(KV_KEY_SETTINGS)) || {};
+    // 读失败时抛错而不是当成空设置：随后「读出来改一个字段再整包写回」的命令
+    // 会把令牌、存储类型等其余设置全部清掉。
+    cache.settings =
+        typeof storageAdapter.readSettingsStrictly === 'function'
+            ? (await storageAdapter.readSettingsStrictly()) || {}
+            : (await storageAdapter.get(KV_KEY_SETTINGS)) || {};
     return cache.settings;
 }
 
