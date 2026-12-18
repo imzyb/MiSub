@@ -250,6 +250,13 @@ wrangler d1 execute misub --file=schema.sql --remote
 | `CORS_ORIGINS` | 允许跨域访问的来源(逗号分隔)，同域可不填 | `https://example.com,http://localhost:5173` |
 | `MISUB_PUBLIC_URL` | 站点对外访问的公开域名，用于生成订阅转换回调地址 | `https://your-domain.pages.dev` |
 | `MISUB_CALLBACK_URL` | 订阅转换回调基础地址（优先级高于 MISUB_PUBLIC_URL），通常保持默认即可 | `https://your-domain.pages.dev` |
+| `CALLBACK_TOKEN_SECRET` | 外部节点回调的签名密钥，未设置时回退为 `COOKIE_SECRET` | `64位随机字符串` |
+| `ENABLE_CRON` | 设为 `false` 时，Cron 状态与触发接口会报告 Cron 未启用 | `false` |
+| `CRON_TYPE` | `/api/cron/status` 返回的类型标签，通常保持默认 | `node-snapshot-refresh` |
+| `ENABLE_AUTH_DIAGNOSTICS` | 设为 `true` 时开启鉴权诊断接口，排查登录问题时临时使用 | `true` |
+| `TELEGRAM_PUSH_BOT_TOKEN` 等 | `TELEGRAM_PUSH_BOT_TOKEN` / `TELEGRAM_PUSH_WEBHOOK_SECRET` / `TELEGRAM_PUSH_ALLOWED_USERS`，仅在设置里没有配置 Telegram 机器人时作为兜底 | — |
+
+> `/cron` 的密钥**不是**环境变量：请在后台设置的「自动任务配置」里填写 Cron Secret。未填写时 `/cron` 返回 `500`；鉴权方式为 `Authorization: Bearer <密钥>`（推荐）或 `?secret=<密钥>`。
 
 **前端构建变量（可选）：**
 

@@ -1,6 +1,20 @@
 import { createJsonResponse, createErrorResponse } from '../utils.js';
 import { StorageFactory, STORAGE_TYPES } from '../../storage-adapter.js';
 
+// 接口不需要登录，repo 取自请求参数并直接拼进 KV 键。
+// 各实例内存不共享，下面的写入预算是尽力而为的限速：拦得住单脚本连发，挡不住分布式刷量。
+const MAX_CACHE_WRITES_PER_MINUTE = 20;
+const cacheWriteTimestamps = [];
+
+function allowCacheWrite(now = Date.now()) {
+    while (cacheWriteTimestamps.length > 0 && now - cacheWriteTimestamps[0] >= 60 * 1000) {
+        cacheWriteTimestamps.shift();
+    }
+    if (cacheWriteTimestamps.length >= MAX_CACHE_WRITES_PER_MINUTE) return false;
+    cacheWriteTimestamps.push(now);
+    return true;
+}
+
 /**
  * Handle proxied GitHub release requests with caching
  * GET /api/github/release?repo=owner/repo
@@ -89,7 +103,16 @@ export async function handleGithubReleaseRequest(request, env) {
             timestamp: Date.now(),
         };
 
-        await storage.put(CACHE_KEY, cachePayload);
+        if (allowCacheWrite()) {
+            // 条目必须带过期时间：缓存键来自匿名请求参数，不设过期就是永久垃圾键。
+            // 比新鲜期多留一天，限流时还能当作回退数据。
+            const expirationTtl = Math.ceil((CACHE_TTL_MS * 2) / 1000);
+            if (typeof storage.kv?.put === 'function') {
+                await storage.kv.put(CACHE_KEY, JSON.stringify(cachePayload), { expirationTtl });
+            } else {
+                await storage.put(CACHE_KEY, cachePayload);
+            }
+        }
 
         return createJsonResponse(simplifiedData, 200, {
             'X-Cache-Status': 'MISS',

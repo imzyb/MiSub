@@ -132,4 +132,57 @@ describe('节点快照分片（超大订阅）', () => {
         expect(JSON.parse(snapshot.nodes_json)).toHaveLength(6000);
         expect(snapshot.last_error).toBeTruthy();
     });
+
+    it('晚到的旧结果不会删掉已落库的新快照分片（版本预检与写入之间的竞态）', async () => {
+        const db = await mf.getD1Database('DB');
+        await ensureD1Schema(db);
+        const freshNodes = makeNodes(6000, 'fresh');
+
+        // 新结果先落库（自动分片）
+        const store = new D1NodeStore(db);
+        await store.putSnapshot({
+            subscriptionId: 'race-sub',
+            configFingerprint: 'v2',
+            state: 'ready',
+            nodes: freshNodes,
+            nodeCount: freshNodes.length,
+            lastAttemptAt: '2026-02-02T00:00:00.000Z',
+        });
+
+        // 模拟竞态：旧请求的版本预检读到的是更早的行而被放行，
+        // 等它真正写库时，新快照已经落库。
+        const PRECHECK_SQL =
+            'SELECT last_attempt_at FROM subscription_node_snapshots WHERE subscription_id = ?';
+        const racingDb = new Proxy(db, {
+            get(target, prop) {
+                if (prop !== 'prepare') {
+                    const value = target[prop];
+                    return typeof value === 'function' ? value.bind(target) : value;
+                }
+                return (sql) => {
+                    const statement = target.prepare(sql);
+                    if (sql !== PRECHECK_SQL) return statement;
+                    return {
+                        bind: () => ({
+                            first: async () => ({ last_attempt_at: '2026-01-01T00:00:00.000Z' }),
+                        }),
+                    };
+                };
+            },
+        });
+
+        await new D1NodeStore(racingDb).putSnapshot({
+            subscriptionId: 'race-sub',
+            configFingerprint: 'v1',
+            state: 'ready',
+            nodes: makeNodes(2, 'stale'),
+            nodeCount: 2,
+            lastAttemptAt: '2026-01-15T00:00:00.000Z',
+        });
+
+        const snapshot = await store.getSnapshot('race-sub');
+        expect(snapshot.state).toBe('ready');
+        expect(JSON.parse(snapshot.nodes_json)).toEqual(freshNodes);
+        expect(Number(snapshot.chunk_count)).toBeGreaterThan(1);
+    });
 });

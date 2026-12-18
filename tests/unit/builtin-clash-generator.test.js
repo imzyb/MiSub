@@ -78,6 +78,33 @@ describe('Clash 内置生成器', () => {
 
         expect(parsed.proxies[0].type).toBe('wireguard');
         expect(parsed.proxies[0]['remote-dns-resolve']).toBe(true);
+        expect(parsed.proxies[0].ip).toBe('172.16.0.2');
+    });
+
+    it('WireGuard 双栈本地地址应输出为字符串 ip / ipv6，而不是数组', () => {
+        // 内核的 ip / ipv6 是字符串字段，数组会让整份配置校验失败：
+        // proxy N: 'ip' expected type 'string', got unconvertible type '[]interface {}'
+        const node =
+            'wireguard://privatekey@188.114.97.82:2408?publickey=peerpub&address=172.16.0.2%2C2606%3A4700%3A110%3A81cf%3Aafd6%3A7564%3Ae1f3%3A2827&allowedips=0.0.0.0%2F0&reserved=218,182,41&mtu=1280#WG-DualStack';
+
+        const fullConfig = yaml.load(generateBuiltinClashConfig(node));
+        const proxiesOnly = yaml.load(generateProxiesOnly(node));
+        // 链式代理的落地副本同样必须可被内核加载
+        const relayConfig = yaml.load(
+            generateBuiltinClashConfig(node, { ruleLevel: 'relay', isMeta: true })
+        );
+
+        const wireGuardProxies = [
+            ...fullConfig.proxies,
+            ...proxiesOnly.proxies,
+            ...relayConfig.proxies,
+        ].filter((proxy) => proxy.type === 'wireguard');
+        expect(wireGuardProxies.length).toBeGreaterThanOrEqual(4);
+
+        for (const proxy of wireGuardProxies) {
+            expect(proxy.ip).toBe('172.16.0.2');
+            expect(proxy.ipv6).toBe('2606:4700:110:81cf:afd6:7564:e1f3:2827');
+        }
     });
 
     it('不应在 Clash 输出中泄露内部 metadata 字段', () => {

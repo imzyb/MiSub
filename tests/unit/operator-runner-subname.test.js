@@ -41,6 +41,6 @@ describe('rename operator {subName} template variable', () => {
             ],
             { subName: 'MyAirport' }
         );
-        expect(decodeURIComponent(result[0].split('#')[1])).toBe('MyAirport-HK-1');
+        expect(decodeURIComponent(result[0].split('#')[1])).toBe('MyAirport-香港-1');
     });
 });

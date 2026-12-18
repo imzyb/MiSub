@@ -68,6 +68,7 @@ function mountDashboard(locale = 'zh-CN') {
                 BulkImportModal: true,
                 ProfileModal: true,
                 QRCodeModal: true,
+                LogModal: true,
                 RouterLink: { template: '<a><slot /></a>' },
             },
         },
@@ -104,6 +105,16 @@ describe('DashboardView 待处理事项', () => {
         useSettingsStore().setConfig({ mytoken: 'stable-token', profileToken: 'share-token' });
     });
 
+    // The modals are `defineAsyncComponent`s. test-utils calls their real loaders even for
+    // stubbed ones and does not await the result (see `createStub` in @vue/test-utils), so a
+    // dynamic import can still be in flight when the test ends. Once the file finishes and the
+    // environment is torn down, vitest rejects it and exits 1 with unhandled errors although
+    // every test passed. Wait for those imports before moving on; under full-suite load the
+    // transforms can be slow, hence the same 15s budget the tests themselves get.
+    afterEach(async () => {
+        await vi.dynamicImportSettled();
+    }, 15000);
+
     // Regression: the view read `item.action` while the helper emitted
     // `secondaryAction`, so "打开日志" was a dead button.
     it('opens the log modal from the failed-subscription secondary action', async () => {
@@ -123,6 +134,15 @@ describe('DashboardView 待处理事项', () => {
         expect(wrapper.vm.showLogModal).toBe(true);
         // A secondary action must never navigate.
         expect(pushMock).not.toHaveBeenCalled();
+    });
+
+    // The view renders LogModal unconditionally, so it is stubbed like the other modals to keep
+    // the real one out of these tests. The stub does not stop test-utils from calling the
+    // loader; the `afterEach` hook above is what keeps that import from outliving the file.
+    it('renders the log modal as a stub', () => {
+        const wrapper = mountDashboard();
+
+        expect(wrapper.find('log-modal-stub').exists()).toBe(true);
     });
 
     // Regression: exceeding four items silently hid the remainder.

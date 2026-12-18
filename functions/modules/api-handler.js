@@ -162,6 +162,27 @@ function isSimpleArrayDiff(diff) {
     return ['added', 'updated', 'removed'].every((key) => Array.isArray(diff[key] || []));
 }
 
+function isPlainSettingsObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * 为「读-改-写」读取现有集合：存储读失败时抛错而不是返回空集合。
+ * 适配器不支持严格读取时退回普通读取（保持原有行为）。
+ */
+async function readCollectionForUpdate(storageAdapter, key) {
+    if (typeof storageAdapter.readCollectionStrictly === 'function') {
+        return storageAdapter.readCollectionStrictly(key);
+    }
+    const getAll =
+        key === KV_KEY_PROFILES ? storageAdapter.getAllProfiles : storageAdapter.getAllSubscriptions;
+    const items =
+        typeof getAll === 'function'
+            ? await getAll.call(storageAdapter)
+            : (await storageAdapter.get(key)) || [];
+    return Array.isArray(items) ? items : [];
+}
+
 async function applyRowLevelDiff(storageAdapter, type, diff) {
     const isProfile = type === 'profiles';
     const putItem = isProfile
@@ -389,14 +410,28 @@ export async function handleMisubsSave(request, env) {
         if (diff) {
             console.info('[API] Processing Diff Patch...');
             // 获取当前数据
-            const [currentMisubs, currentProfiles] = await Promise.all([
-                typeof storageAdapter.getAllSubscriptions === 'function'
-                    ? storageAdapter.getAllSubscriptions()
-                    : storageAdapter.get(KV_KEY_SUBS).then((res) => res || []),
-                typeof storageAdapter.getAllProfiles === 'function'
-                    ? storageAdapter.getAllProfiles()
-                    : storageAdapter.get(KV_KEY_PROFILES).then((res) => res || []),
-            ]);
+            // 读-改-写整个集合：读失败必须中止保存。
+            // 把读失败当成空集合，算出来的「只含 diff 的列表」会被整包写回去，清掉其他数据。
+            let currentMisubs;
+            let currentProfiles;
+            try {
+                [currentMisubs, currentProfiles] = await Promise.all([
+                    readCollectionForUpdate(storageAdapter, KV_KEY_SUBS),
+                    readCollectionForUpdate(storageAdapter, KV_KEY_PROFILES),
+                ]);
+            } catch (readError) {
+                console.error(
+                    '[API /misubs] 读取现有数据失败，已中止保存:',
+                    readError?.message || readError
+                );
+                return createJsonResponse(
+                    {
+                        success: false,
+                        message: '存储暂时不可用，为避免覆盖现有数据已取消本次保存，请稍后重试',
+                    },
+                    503
+                );
+            }
 
             // 应用补丁
             if (diff.subscriptions) {
@@ -700,11 +735,29 @@ export async function handleSettingsGet(env) {
  */
 export async function handleSettingsSave(request, env, context = null) {
     try {
-        const newSettings = await readJsonWithLimit(request, JSON_BODY_LIMITS.large);
-        // capabilities 是服务端派生的只读描述，任何客户端都不该把它写进设置。
-        if (newSettings && typeof newSettings === 'object') {
-            delete newSettings.capabilities;
+        // 请求体问题是客户端错误：非法 JSON 回 400，超过大小上限回 413
+        let newSettings;
+        try {
+            newSettings = await readJsonWithLimit(request, JSON_BODY_LIMITS.large);
+        } catch (parseError) {
+            console.error('[API Error /settings] 请求体解析失败:', parseError.message);
+            return createJsonResponse(
+                {
+                    success: false,
+                    message: parseError.status === 413 ? parseError.message : '请求数据格式错误，请检查数据格式',
+                },
+                parseError.status || 400
+            );
         }
+        // 设置必须是普通对象：数组会把下标当成键合并进设置并持久化，null 则直接 500
+        if (!isPlainSettingsObject(newSettings)) {
+            return createJsonResponse(
+                { success: false, message: '设置必须是 JSON 对象' },
+                400
+            );
+        }
+        // capabilities 是服务端派生的只读描述，任何客户端都不该把它写进设置。
+        delete newSettings.capabilities;
 
         const reservedPathRoots = new Set([
             'settings',
@@ -1014,17 +1067,28 @@ export async function handlePublicProfilesRequest(env) {
             }));
 
         // Custom Page Config
+        // iframe 相关字段与默认设置保持一致：渲染器靠它们决定嵌入地址与排版，
+        // 缺少 iframeUrl 时前端会回退成站点自身地址，公开页就会嵌套自己。
+        const customPageSource = settings.customPage || {};
         const customPage = {
-            enabled: settings.customPage?.enabled || false,
-            type: settings.customPage?.type || 'html',
-            content: settings.customPage?.content || '',
-            css: settings.customPage?.css || '',
-            useDefaultLayout: settings.customPage?.useDefaultLayout !== false,
-            allowExternalStylesheets: settings.customPage?.allowExternalStylesheets === true,
-            allowScripts: settings.customPage?.allowScripts === true,
-            hideBranding: settings.customPage?.hideBranding === true,
-            hideHeader: settings.customPage?.hideHeader === true,
-            hideFooter: settings.customPage?.hideFooter === true,
+            enabled: customPageSource.enabled || false,
+            type: customPageSource.type || 'html',
+            content: customPageSource.content || '',
+            css: customPageSource.css || '',
+            iframeUrl: typeof customPageSource.iframeUrl === 'string' ? customPageSource.iframeUrl : '',
+            iframeHeight: customPageSource.iframeHeight || '100vh',
+            iframeFullWidth: customPageSource.iframeFullWidth !== false,
+            iframeAllowFullscreen: customPageSource.iframeAllowFullscreen !== false,
+            iframeFillViewport: customPageSource.iframeFillViewport === true,
+            iframePaddingY: customPageSource.iframePaddingY || '0px',
+            iframeRadius: customPageSource.iframeRadius || '0px',
+            iframeShadow: customPageSource.iframeShadow === true,
+            useDefaultLayout: customPageSource.useDefaultLayout !== false,
+            allowExternalStylesheets: customPageSource.allowExternalStylesheets === true,
+            allowScripts: customPageSource.allowScripts === true,
+            hideBranding: customPageSource.hideBranding === true,
+            hideHeader: customPageSource.hideHeader === true,
+            hideFooter: customPageSource.hideFooter === true,
         };
 
         return createJsonResponse({
