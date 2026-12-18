@@ -503,6 +503,76 @@ textarea {
   }
 }
 
+/* ============================================
+   悬停揭示操作组（hover-reveal）
+   桌面端卡片把次要操作（预览 / 二维码 / 编辑 / 删除）收在悬停后才显示，
+   以保持界面干净。隐藏时必须同时关掉命中测试：只改 opacity 的话按钮
+   看不见却仍然可点，触屏上点一下就是误触（删除会直接落盘）。
+
+   判据是 @media (hover: hover) and (pointer: fine)——只有真正带指针的
+   桌面设备才隐藏。不用 Tailwind v4 的 group-hover: 变体：它自带
+   @media (hover: hover) 门控，而平板 / 触屏本 / 手机横屏常常宽度 ≥768
+   却没有 hover，结果按钮永久透明却仍可点击。
+
+   宽度档对应 Tailwind 的 sm 640 / md 768 / lg 1024，按需选用：
+     .hover-reveal     任意宽度（配合 .group 父级）
+     .hover-reveal-sm  ≥ 640px
+     .hover-reveal-md  ≥ 768px
+     .hover-reveal-lg  ≥ 1024px
+   transition 由调用方用 transition-opacity duration-200 保留，这里不覆盖。
+   ============================================ */
+@media (hover: hover) and (pointer: fine) {
+  .hover-reveal {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .group:hover .hover-reveal,
+  .group:focus-within .hover-reveal {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 640px) {
+  .hover-reveal-sm {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .group:hover .hover-reveal-sm,
+  .group:focus-within .hover-reveal-sm {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
+  .hover-reveal-md {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .group:hover .hover-reveal-md,
+  .group:focus-within .hover-reveal-md {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
+  .hover-reveal-lg {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .group:hover .hover-reveal-lg,
+  .group:focus-within .hover-reveal-lg {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

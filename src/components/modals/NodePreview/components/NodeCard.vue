@@ -233,7 +233,7 @@
                             <button
                                 v-if="!selectionMode"
                                 @click.stop="emit('copy', node, node.url)"
-                                class="opacity-0 group-hover:opacity-100 p-2 rounded-xl bg-gray-100 dark:bg-gray-700 hover:bg-indigo-600 hover:text-white transition-all transform scale-90 group-hover:scale-100"
+                                class="hover-reveal p-2 rounded-xl bg-gray-100 dark:bg-gray-700 hover:bg-indigo-600 hover:text-white transition-all transform scale-90 group-hover:scale-100"
                                 :class="{
                                     'opacity-100 bg-green-500 text-white':
                                         copiedNodeId === node.url,

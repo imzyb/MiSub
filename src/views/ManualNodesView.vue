@@ -12,6 +12,7 @@
     import SubscriptionImportModal from '../components/modals/SubscriptionImportModal.vue';
     import BatchGroupModal from '../components/modals/BatchGroupModal.vue'; // Added
     import { useI18n } from '../i18n/index.js';
+    import { confirmAction } from '../composables/useConfirm.js';
     import { readRawPreference, writeRawPreference } from '../utils/local-preference.js';
 
     const GroupManagementModal = defineAsyncComponent(
@@ -89,7 +90,16 @@
         writeRawPreference('manualNodeViewMode', mode);
     };
 
-    const handleDeleteNodeWithCleanup = (nodeId) => {
+    // 单条删除二次确认：卡片/列表上的删除图标在触屏上容易误触，删掉即落盘不可恢复。
+    // 复用全局 confirmAction + <ConfirmDialog>，与批量删除保持同一套弹窗。
+    const handleDeleteNodeWithCleanup = async (nodeId) => {
+        const confirmed = await confirmAction({
+            title: t('manualNodes.deleteConfirmTitle'),
+            message: t('manualNodes.deleteConfirmBody'),
+            confirmText: t('actions.delete'),
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         deleteNode(nodeId);
         // cleanupNodes 已在 deleteNode 内部通过 removeManualNodeFromProfiles 实现
     };

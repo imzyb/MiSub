@@ -401,7 +401,7 @@
 
                         <div class="flex items-center gap-2">
                             <div
-                                class="flex items-center gap-1.5 pr-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+                                class="flex items-center gap-1.5 pr-2 hover-reveal-sm transition-opacity"
                             >
                                 <button
                                     @click="(e) => moveOperator(e, index, -1)"
