@@ -760,10 +760,23 @@ export function getBuiltinRules(level, format, options = {}) {
 }
 
 /**
+ * sing-box 远程规则集的下载出口字段。
+ *
+ * 新版链接（1.14+）使用 http_client；旧版链接（1.12–1.13）必须使用
+ * download_detour，因为旧版内核不认识 http_client，未知字段会让整份配置加载失败。
+ * 两种字段只能二选一，不能同时输出。
+ */
+export function getSingboxRuleSetDownloadOptions(options = {}) {
+    return options.singboxLegacy
+        ? { download_detour: DNS_PROXY_GROUP }
+        : { http_client: { detour: DNS_PROXY_GROUP } };
+}
+
+/**
  * 为特定的生成器提取远程源定义
  * @param {string} format
  * @param {Array} ruleLines (翻译后的规则行)
- * @param {Object} [options] 含 isChinaClient 等下载链路选项
+ * @param {Object} [options] 含 isChinaClient、singboxLegacy 等下载链路选项
  */
 export function getRemoteProviderDefinitions(format, ruleLines, options = {}) {
     const providers = {};
@@ -804,7 +817,7 @@ export function getRemoteProviderDefinitions(format, ruleLines, options = {}) {
                     : 'source',
                 url: pinRemoteRuleUrl(source.singbox, options),
                 update_interval: '24h',
-                download_detour: DNS_PROXY_GROUP,
+                ...getSingboxRuleSetDownloadOptions(options),
             };
         }
     });
@@ -812,8 +825,10 @@ export function getRemoteProviderDefinitions(format, ruleLines, options = {}) {
     return providers;
 }
 
-export function getSingboxDnsRuleSet() {
-    return getRemoteProviderDefinitions('singbox', [
-        { type: 'rule_set', tag: SINGBOX_CN_RULE_SET },
-    ])[SINGBOX_CN_RULE_SET];
+export function getSingboxDnsRuleSet(options = {}) {
+    return getRemoteProviderDefinitions(
+        'singbox',
+        [{ type: 'rule_set', tag: SINGBOX_CN_RULE_SET }],
+        options
+    )[SINGBOX_CN_RULE_SET];
 }

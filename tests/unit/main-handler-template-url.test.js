@@ -192,6 +192,22 @@ describe('Main handler template url', () => {
         );
     });
 
+    it('should strip the sing-box version parameter before external conversion', () => {
+        const externalUrl = buildExternalSubconverterUrl({
+            backend: 'https://sub.example.com/sub',
+            targetFormat: 'singbox',
+            requestUrl: 'https://misub.example.com/token/profile?singbox&sbver=legacy',
+            searchParams: new URLSearchParams('?singbox&sbver=legacy'),
+            subName: 'Legacy',
+        });
+
+        const dataSourceUrl = new URL(externalUrl.searchParams.get('url'));
+        expect(dataSourceUrl.searchParams.has('singbox')).toBe(false);
+        expect(dataSourceUrl.searchParams.has('sbver')).toBe(false);
+        expect(dataSourceUrl.searchParams.has('base64')).toBe(true);
+        expect(externalUrl.searchParams.has('sbver')).toBe(false);
+    });
+
     it('should render remote Clash YAML profile templates locally in external mode', () => {
         expect(
             shouldRenderClashYamlProfileTemplateLocally({

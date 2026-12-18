@@ -19,12 +19,30 @@
     const uiStore = useUIStore();
     const { t } = useI18n();
 
-    const formats = ['universal', 'Base64', 'Clash', 'Sing-Box', 'Surge', 'Loon'];
+    const formats = [
+        'universal',
+        'Base64',
+        'Clash',
+        'singbox-new',
+        'singbox-legacy',
+        'Surge',
+        'Loon',
+    ];
     const selectedFormat = ref('universal');
     const selectedId = ref('default');
 
-    const formatLabel = (format) =>
-        format === 'universal' ? t('dashboard.linkCard.universalFormat') : format;
+    const formatLabel = (format) => {
+        if (format === 'universal') return t('dashboard.linkCard.universalFormat');
+        if (format === 'singbox-new') return t('dashboard.linkCard.singboxNewFormat');
+        if (format === 'singbox-legacy') return t('dashboard.linkCard.singboxLegacyFormat');
+        return format;
+    };
+    const isSingboxFormat = computed(() =>
+        ['singbox-new', 'singbox-legacy'].includes(selectedFormat.value)
+    );
+    const singboxVersionLabel = computed(() =>
+        selectedFormat.value === 'singbox-legacy' ? 'sing-box 1.12–1.13' : 'sing-box 1.14+'
+    );
     const isStableToken = (value) =>
         typeof value === 'string' &&
         value.trim() === value &&
@@ -98,11 +116,44 @@
             return baseUrl;
         }
 
-        const targetMapping = { 'Sing-Box': 'singbox', QuanX: 'quanx' };
+        if (selectedFormat.value === 'singbox-new') {
+            return `${baseUrl}?singbox`;
+        }
+        if (selectedFormat.value === 'singbox-legacy') {
+            return `${baseUrl}?singbox&sbver=legacy`;
+        }
+
+        const targetMapping = { QuanX: 'quanx' };
         const formatKey = targetMapping[selectedFormat.value] || selectedFormat.value.toLowerCase();
         return `${baseUrl}?${formatKey}`;
     });
 
+    // 二维码用的链接。sing-box 官方 App 的扫码只认 sing-box://import-remote-profile
+    // 这种深链（见 sing-box 客户端规范与 libbox 的 GenerateRemoteProfileImportLink），
+    // 普通 https 订阅地址扫码会被拒（"Not a valid sing-box remote profile URI"）。
+    // 注意：sing-box:// 深链只有官方 sing-box App（SFA/SFM）会处理，
+    // 其它用 sing-box 内核的客户端（Hiddify、Karing 等）并不认这个 scheme，
+    // 它们仍用普通 https 订阅地址。所以只在格式选了 Sing-Box 时转成深链，
+    // 其它格式保持原样，避免把其它客户端的扫码也搞坏。
+    const qrLink = computed(() => {
+        if (!isSingboxFormat.value || !isLinkValid.value) {
+            return subLink.value;
+        }
+        const baseProfileName =
+            selectedId.value === 'default'
+                ? 'MiSub'
+                : (props.profiles || []).find(
+                      (p) => getProfileShareIdentifier(p) === selectedId.value
+                  )?.name || 'MiSub';
+        const profileName = `${baseProfileName} (${singboxVersionLabel.value})`;
+        return `sing-box://import-remote-profile?url=${encodeURIComponent(subLink.value)}#${encodeURIComponent(profileName)}`;
+    });
+
+    const qrTitle = computed(() =>
+        isSingboxFormat.value
+            ? `${t('dashboard.linkCard.qrTitle')} · ${formatLabel(selectedFormat.value)}`
+            : t('dashboard.linkCard.qrTitle')
+    );
 </script>
 
 <template>
@@ -180,6 +231,9 @@
                         {{ formatLabel(format) }}
                     </button>
                 </div>
+                <p class="mt-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                    {{ t('dashboard.linkCard.singboxVersionHint') }}
+                </p>
             </div>
 
             <div class="relative list-item-animation" style="--delay-index: 4">
@@ -193,7 +247,7 @@
                 <input
                     v-else
                     type="text"
-                    :value="subLink"
+                    :value="qrLink"
                     readonly
                     class="w-full min-h-12 text-sm text-gray-600 dark:text-gray-300 bg-gray-100/80 dark:bg-gray-800/60 misub-radius-lg pl-3 pr-24 py-3 border border-gray-200/70 dark:border-white/10 focus-visible:outline-hidden focus-visible:ring-2 font-mono input-enhanced focus-visible:ring-primary-500"
                     :aria-label="t('dashboard.linkCard.linkField')"
@@ -203,7 +257,7 @@
                     class="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1"
                 >
                     <button
-                        @click="$emit('qrcode', subLink, t('dashboard.linkCard.qrTitle'))"
+                        @click="$emit('qrcode', qrLink, qrTitle)"
                         :disabled="!isLinkValid"
                         class="flex h-11 w-11 items-center justify-center misub-radius-md text-gray-500 dark:text-gray-400 transition-colors duration-200"
                         :class="
@@ -236,7 +290,7 @@
                     </button>
                     <CopyButton
                         variant="icon"
-                        :value="isLinkValid ? subLink : ''"
+                        :value="isLinkValid ? qrLink : ''"
                         :disabled="!isLinkValid"
                         :title="t('dashboard.linkCard.copyLink')"
                         class="h-11 w-11"

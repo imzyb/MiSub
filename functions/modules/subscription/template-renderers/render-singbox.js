@@ -1,7 +1,11 @@
 import { urlsToClashProxies } from '../../../utils/url-to-clash.js';
 import { normalizeUnifiedTemplateModel } from '../template-model.js';
 import { buildSingboxDnsConfig, DNS_PROXY_GROUP, SINGBOX_CN_RULE_SET } from '../safe-dns.js';
-import { getSingboxDnsRuleSet, pinRemoteRuleUrl } from '../builtin-rules-provider.js';
+import {
+    getSingboxDnsRuleSet,
+    getSingboxRuleSetDownloadOptions,
+    pinRemoteRuleUrl,
+} from '../builtin-rules-provider.js';
 import { SINGBOX_SNIFF_RULE } from '../sniffing-config.js';
 
 function sanitizeTag(value) {
@@ -340,7 +344,7 @@ function detectRuleSetFormat(url) {
     return raw.endsWith('.srs') ? 'binary' : 'source';
 }
 
-function buildRuleSets(rules, { isChinaClient = false } = {}) {
+function buildRuleSets(rules, { isChinaClient = false, singboxLegacy = false } = {}) {
     const remoteRuleSets = rules
         .filter(
             (rule) =>
@@ -352,7 +356,7 @@ function buildRuleSets(rules, { isChinaClient = false } = {}) {
             format: detectRuleSetFormat(rule.value),
             url: pinRemoteRuleUrl(rule.value, { isChinaClient }),
             update_interval: '24h',
-            download_detour: DNS_PROXY_GROUP,
+            ...getSingboxRuleSetDownloadOptions({ singboxLegacy }),
         }));
 
     const implicitRuleSets = [];
@@ -378,7 +382,7 @@ function buildRuleSets(rules, { isChinaClient = false } = {}) {
                                   `https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-${value}.srs`
                               ),
                     update_interval: '24h',
-                    download_detour: DNS_PROXY_GROUP,
+                    ...getSingboxRuleSetDownloadOptions({ singboxLegacy }),
                 });
             }
         }
@@ -403,10 +407,11 @@ export function renderSingboxFromTemplateModel(model, options = {}) {
         normalizedModel.groups.filter((g) => Array.isArray(g.members) && g.members.length > 0)
     );
     const ruleSetObjects = [
-        getSingboxDnsRuleSet(),
-        ...buildRuleSets(normalizedModel.rules, { isChinaClient: options.isChinaClient }).filter(
-            (ruleSet) => ruleSet.tag !== SINGBOX_CN_RULE_SET
-        ),
+        getSingboxDnsRuleSet(options),
+        ...buildRuleSets(normalizedModel.rules, {
+            isChinaClient: options.isChinaClient,
+            singboxLegacy: options.singboxLegacy,
+        }).filter((ruleSet) => ruleSet.tag !== SINGBOX_CN_RULE_SET),
     ];
     // 首条为域名嗅探：还原硬编码 IP 直连流量的真实域名后再进入模板分流规则
     const routeRules = [

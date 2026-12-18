@@ -72,6 +72,30 @@ describe('Hiddify subscription compatibility', () => {
             userAgent: hiddifyUa,
             searchParams: params,
             hiddifyCompatible: true,
+            singboxLegacy: false,
         });
+    });
+
+    it('enables legacy sing-box output only for sbver=legacy', () => {
+        expect(
+            resolveBuiltinRequestOptions({
+                searchParams: new URLSearchParams('?singbox&sbver=legacy'),
+            }).singboxLegacy
+        ).toBe(true);
+        expect(
+            resolveBuiltinRequestOptions({
+                searchParams: new URLSearchParams('?singbox&sbver=LEGACY'),
+            }).singboxLegacy
+        ).toBe(true);
+        expect(
+            resolveBuiltinRequestOptions({
+                searchParams: new URLSearchParams('?singbox'),
+            }).singboxLegacy
+        ).toBe(false);
+        expect(
+            resolveBuiltinRequestOptions({
+                searchParams: new URLSearchParams('?singbox&sbver=1.13'),
+            }).singboxLegacy
+        ).toBe(false);
     });
 });

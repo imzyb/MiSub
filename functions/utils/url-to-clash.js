@@ -1323,7 +1323,9 @@ function parseHttpsUrl(url, isTls = true) {
 function parseSocks5Url(url) {
     try {
         // socks5://username:password@server:port?tls=1#name
-        const body = url.substring(9);
+        // 233boy 用的是 socks://（8 字符），socks5:// 是 9 字符，按 :// 位置截取才能两种都对。
+        const schemeEnd = url.indexOf('://');
+        const body = url.substring(schemeEnd + 3);
         const atIndex = body.indexOf('@');
         if (atIndex === -1) return null;
 
@@ -1341,6 +1343,15 @@ function parseSocks5Url(url) {
         const { server, port } = parseHostPort(serverPart);
         const params = parseQueryParams(url);
         const name = extractName(url);
+
+        // 233boy 的 Socks 链接把 user:pass 整体做了 base64（socks://<base64(user:pass)>@...），
+        // 这种 userInfo 里没有明文冒号，先 base64 解码再拆分；解不开或解完没有冒号就按原样处理。
+        if (userInfo && userInfo.indexOf(':') === -1) {
+            const decoded = base64Decode(userInfo);
+            if (decoded && decoded !== userInfo && decoded.indexOf(':') !== -1) {
+                userInfo = decoded;
+            }
+        }
 
         let username = '';
         let password = '';
@@ -1541,7 +1552,8 @@ export function urlToClashProxy(url) {
         return parseHttpsUrl(url);
     } else if (lowerUrl.startsWith('http://')) {
         return parseHttpsUrl(url, false);
-    } else if (lowerUrl.startsWith('socks5://')) {
+    } else if (lowerUrl.startsWith('socks5://') || lowerUrl.startsWith('socks://')) {
+        // 233boy 生成的 Socks 链接用的是 socks://（不带 5），也要认。
         return parseSocks5Url(url);
     }
 
