@@ -122,15 +122,25 @@ async function attachSubscriptionNodeCacheMeta(storageAdapter, misubs) {
                 return sub;
             }
             const cached = await readSubscriptionNodeCache(storageAdapter, sub);
-            const updatedAt =
+            const legacyUpdatedAt =
                 typeof cached?.updatedAt === 'string' && cached.updatedAt.trim()
                     ? cached.updatedAt.trim()
                     : null;
-            const count = Array.isArray(cached?.nodes) ? cached.nodes.length : 0;
+            const legacyCount = Array.isArray(cached?.nodes) ? cached.nodes.length : 0;
+            // 开启 D1 节点持久化后输出链路以快照为准，旧保护性缓存不再写入；
+            // 快照就绪时优先展示快照时间/数量，旧缓存仅在快照不可用时兜底。
+            const snapshotReady = sub?.nodePersistenceState === 'ready';
+            const snapshotUpdatedAt =
+                snapshotReady &&
+                typeof sub?.nodeCacheUpdatedAt === 'string' &&
+                sub.nodeCacheUpdatedAt.trim()
+                    ? sub.nodeCacheUpdatedAt.trim()
+                    : null;
+            const snapshotCount = snapshotReady ? Number(sub?.nodeCacheCount) || 0 : 0;
             return {
                 ...sub,
-                nodeCacheUpdatedAt: updatedAt,
-                nodeCacheCount: count,
+                nodeCacheUpdatedAt: snapshotUpdatedAt || legacyUpdatedAt || null,
+                nodeCacheCount: snapshotCount || legacyCount,
             };
         })
     );
@@ -631,7 +641,20 @@ export async function handleMisubsSave(request, env) {
             console.warn('[API] Failed to clear node caches:', cacheError.message);
         }
 
-        const responseMisubs = await attachSubscriptionNodeCacheMeta(storageAdapter, finalMisubs);
+        let responseMisubs = finalMisubs;
+        try {
+            const effectiveSettings = { ...defaultSettings, ...settings };
+            effectiveSettings.storageType = await StorageFactory.getStorageType(env);
+            if (isNodePersistenceEnabled(env, effectiveSettings)) {
+                responseMisubs = await decorateSubscriptionsWithSnapshots(env, finalMisubs);
+            }
+        } catch (decorateError) {
+            console.warn(
+                '[API /misubs] Failed to decorate saved subscriptions with snapshots:',
+                decorateError?.message || decorateError
+            );
+        }
+        responseMisubs = await attachSubscriptionNodeCacheMeta(storageAdapter, responseMisubs);
 
         // 步骤7: 返回保存后的数据，确保前端能更新状态
         return createJsonResponse({
