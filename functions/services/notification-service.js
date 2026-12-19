@@ -128,6 +128,25 @@ const IP_GEOLOCATION_PROVIDERS = [
                       asn: data.asn || String(data.org || '').match(/^AS\d+/)?.[0],
                   },
     },
+    {
+        name: 'ip2location.io',
+        buildUrl: (ip) => `https://api.ip2location.io/?ip=${encodeURIComponent(ip)}`,
+        buildRequestInit: (settings) => {
+            const apiKey = String(
+                settings?.IP2LocationApiKey || settings?.ip2locationApiKey || ''
+            ).trim();
+            return apiKey ? { headers: { Authorization: `Bearer ${apiKey}` } } : {};
+        },
+        parse: (data) =>
+            data?.error || !data?.ip
+                ? null
+                : {
+                      country: data.country_name || data.country_code,
+                      city: data.city_name,
+                      isp: data.as,
+                      asn: data.asn ? `AS${String(data.asn).replace(/^AS/i, '')}` : undefined,
+                  },
+    },
 ];
 
 function hasGeolocationValue(info) {
@@ -147,7 +166,7 @@ function mergeMissingGeolocationValues(current = {}, incoming = {}) {
     return merged;
 }
 
-async function fetchIpGeolocation(clientIp) {
+async function fetchIpGeolocation(clientIp, settings = {}) {
     if (
         !clientIp ||
         clientIp === 'N/A' ||
@@ -160,9 +179,12 @@ async function fetchIpGeolocation(clientIp) {
     for (const provider of IP_GEOLOCATION_PROVIDERS) {
         if (provider.supports && !provider.supports(clientIp)) continue;
         try {
+            const providerInit = provider.buildRequestInit
+                ? provider.buildRequestInit(settings)
+                : provider.requestInit || {};
             const response = await fetch(provider.buildUrl(clientIp), {
                 cf: { timeout: 3000 },
-                ...(provider.requestInit || {}),
+                ...providerInit,
             });
             if (!response.ok) continue;
             const body = provider.read ? await provider.read(response) : await response.json();
@@ -236,7 +258,7 @@ export async function sendEnhancedTgNotification(settings, type, clientIp, addit
 
     let locationInfo = '';
 
-    const ipInfo = await fetchIpGeolocation(clientIp);
+    const ipInfo = await fetchIpGeolocation(clientIp, settings);
     if (ipInfo) {
         const asn = ipInfo.asn
             ? String(ipInfo.asn).startsWith('AS')
