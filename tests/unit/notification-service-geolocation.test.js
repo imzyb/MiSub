@@ -149,4 +149,126 @@ describe('notification-service IP geolocation fallback', () => {
         expect(telegramPayload.text).toContain('Example ISP');
         expect(telegramPayload.text).toContain('AS64500');
     });
+
+    it('uses Cloudflare geo override without external IP lookups', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const { sendEnhancedTgNotification } =
+            await import('../../functions/services/notification-service.js');
+        const sent = await sendEnhancedTgNotification(
+            { BotToken: 'bot-token', ChatID: 'chat-id' },
+            '<b>订阅被访问</b>',
+            '203.0.113.8',
+            '',
+            {
+                country: 'JP',
+                region: 'Tokyo',
+                city: 'Tokyo',
+                isp: 'Amazon Data Services Japan',
+                asn: 16509,
+            }
+        );
+
+        expect(sent).toBe(true);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock.mock.calls[0][0]).toBe(
+            'https://api.telegram.org/botbot-token/sendMessage'
+        );
+        const telegramPayload = JSON.parse(fetchMock.mock.calls[0][1].body);
+        expect(telegramPayload.text).toContain('JP');
+        expect(telegramPayload.text).toContain('Tokyo');
+        expect(telegramPayload.text).toContain('Amazon Data Services Japan');
+        expect(telegramPayload.text).toContain('AS16509');
+    });
+
+    it('falls back to ip2location.io when earlier providers fail', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(
+                new Response(
+                    JSON.stringify({
+                        ip: '8.8.8.8',
+                        country_code: 'US',
+                        country_name: 'United States of America',
+                        region_name: 'California',
+                        city_name: 'Mountain View',
+                        latitude: 37.38605,
+                        longitude: -122.08385,
+                        zip_code: '94043',
+                        time_zone: '-08:00',
+                        asn: '15169',
+                        as: 'Google LLC',
+                        is_proxy: false,
+                    }),
+                    { status: 200, headers: { 'Content-Type': 'application/json' } }
+                )
+            )
+            .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const { sendEnhancedTgNotification } =
+            await import('../../functions/services/notification-service.js');
+        const sent = await sendEnhancedTgNotification(
+            { BotToken: 'bot-token', ChatID: 'chat-id' },
+            '<b>订阅被访问</b>',
+            '8.8.8.8'
+        );
+
+        expect(sent).toBe(true);
+        expect(fetchMock).toHaveBeenNthCalledWith(
+            5,
+            'https://api.ip2location.io/?ip=8.8.8.8',
+            expect.any(Object)
+        );
+        const telegramPayload = JSON.parse(fetchMock.mock.calls[5][1].body);
+        expect(telegramPayload.text).toContain('United States of America');
+        expect(telegramPayload.text).toContain('Mountain View');
+        expect(telegramPayload.text).toContain('Google LLC');
+        expect(telegramPayload.text).toContain('AS15169');
+    });
+
+    it('sends Authorization Bearer header to ip2location.io when IP2LocationApiKey is set', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(
+                new Response(
+                    JSON.stringify({
+                        ip: '8.8.8.8',
+                        country_code: 'US',
+                        country_name: 'United States of America',
+                        city_name: 'Mountain View',
+                        asn: '15169',
+                        as: 'Google LLC',
+                    }),
+                    { status: 200, headers: { 'Content-Type': 'application/json' } }
+                )
+            )
+            .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const { sendEnhancedTgNotification } =
+            await import('../../functions/services/notification-service.js');
+        const sent = await sendEnhancedTgNotification(
+            { BotToken: 'bot-token', ChatID: 'chat-id', IP2LocationApiKey: 'test-ip2l-key' },
+            '<b>订阅被访问</b>',
+            '8.8.8.8'
+        );
+
+        expect(sent).toBe(true);
+        expect(fetchMock.mock.calls[4][0]).toBe('https://api.ip2location.io/?ip=8.8.8.8');
+        expect(fetchMock.mock.calls[4][1]).toMatchObject({
+            headers: expect.objectContaining({ Authorization: 'Bearer test-ip2l-key' }),
+        });
+    });
 });

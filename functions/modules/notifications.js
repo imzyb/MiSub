@@ -36,8 +36,14 @@ export async function sendTgNotification(settings, message) {
 /**
  * 增强版TG通知 (兼容旧调用)
  */
-export async function sendEnhancedTgNotification(settings, type, clientIp, additionalData = '') {
-    return sendCoreEnhancedTg(settings, type, clientIp, additionalData);
+export async function sendEnhancedTgNotification(
+    settings,
+    type,
+    clientIp,
+    additionalData = '',
+    geoOverride = null
+) {
+    return sendCoreEnhancedTg(settings, type, clientIp, additionalData, geoOverride);
 }
 
 async function loadSubscriptionsForCron(storageAdapter) {
