@@ -815,12 +815,8 @@
             />
 
             <!-- 节点列表 -->
-            <div
-                class="flex-1 overflow-hidden bg-white dark:bg-gray-800"
-                :class="{ 'pb-24 sm:pb-28': pickingMode }"
-                style="min-height: 0"
-            >
-                <div class="h-full overflow-y-auto px-4 py-4 sm:px-6">
+            <div class="flex-1 overflow-clip bg-white dark:bg-gray-800" style="min-height: 0">
+                <div class="px-4 py-4 sm:px-6">
                     <!-- 加载状态 -->
                     <div v-if="loading" class="flex h-64 items-center justify-center">
                         <div
@@ -930,63 +926,67 @@
                 @go-to-page="goToPage"
             />
         </template>
-    </Modal>
 
-    <!-- [New] Floating Selection Bar -->
-    <Transition name="slide-up">
-        <div
-            v-if="show && pickingMode"
-            class="fixed bottom-4 left-1/2 z-50 w-[94%] max-w-2xl -translate-x-1/2 sm:bottom-6"
-        >
+        <template #footer>
             <div
-                class="flex items-center justify-between gap-4 rounded-2xl border border-white/20 bg-indigo-600 p-4 text-white shadow-2xl backdrop-blur-md"
+                v-if="pickingMode"
+                data-testid="node-picking-bar"
+                class="flex w-full flex-wrap items-center justify-between gap-2"
             >
-                <div class="flex flex-col">
-                    <span class="text-xs opacity-80 tracking-widest font-bold">{{
-                        t('nodePreview.pickingMode')
-                    }}</span>
-                    <span class="text-sm font-medium"
+                <div class="flex items-center gap-2 text-sm">
+                    <span
+                        class="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"
+                    >
+                        {{ t('nodePreview.pickingMode') }}
+                    </span>
+                    <span class="font-medium text-gray-700 dark:text-gray-200"
                         >{{ t('nodePreview.selectedNodesPrefix') }}
-                        <span class="text-lg font-black">{{ selectedUrls.size }}</span>
+                        <span class="font-black text-indigo-600 dark:text-indigo-300">{{
+                            selectedUrls.size
+                        }}</span>
                         {{ t('nodePreview.selectedNodesSuffix') }}</span
                     >
                 </div>
                 <div class="flex flex-wrap items-center justify-end gap-2">
                     <button
+                        type="button"
                         @click="selectAll"
-                        class="rounded-xl bg-white/10 px-3 py-1.5 text-xs transition-colors hover:bg-white/20"
+                        class="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
                     >
                         {{ t('actions.selectAll') }}
                     </button>
                     <button
+                        type="button"
                         @click="clearSelection"
-                        class="rounded-xl bg-white/10 px-3 py-1.5 text-xs transition-colors hover:bg-white/20"
+                        class="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
                     >
                         {{ t('common.clear') }}
                     </button>
                     <button
+                        type="button"
                         @click="handleSaveSelection"
-                        class="rounded-xl bg-white px-4 py-2 text-sm font-bold text-indigo-600 shadow-lg transition-all hover:bg-indigo-50 active:scale-95"
+                        class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-indigo-700 active:scale-95"
                     >
                         {{ t('nodePreview.saveSelection') }}
                     </button>
                 </div>
             </div>
-        </div>
-    </Transition>
+            <template v-else>
+                <button
+                    type="button"
+                    @click="closeModal"
+                    class="px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-200 font-semibold text-sm misub-radius-lg transition-colors"
+                >
+                    {{ t('actions.cancel') }}
+                </button>
+                <button
+                    type="button"
+                    @click="closeModal"
+                    class="px-4 py-2 text-white font-semibold text-sm misub-radius-lg transition-colors bg-indigo-600 hover:bg-indigo-700"
+                >
+                    {{ t('actions.confirm') }}
+                </button>
+            </template>
+        </template>
+    </Modal>
 </template>
-
-<style scoped>
-    .slide-up-enter-active,
-    .slide-up-leave-active {
-        transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-    }
-    .slide-up-enter-from {
-        transform: translate(-50%, 100%);
-        opacity: 0;
-    }
-    .slide-up-leave-to {
-        transform: translate(-50%, 100%);
-        opacity: 0;
-    }
-</style>
