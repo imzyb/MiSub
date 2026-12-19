@@ -114,4 +114,79 @@ describe('LogService storage selection', () => {
         expect(d1Storage.store.size).toBe(0);
         expect(kvStorage.store.size).toBe(0);
     });
+
+    it('keeps light-mode logs from different client IPs while deduping the same IP', async () => {
+        const d1Storage = createMemoryStorage('d1');
+        const kvStorage = createMemoryStorage('kv');
+
+        createAdapter.mockImplementation((env, type) => (type === 'd1' ? d1Storage : kvStorage));
+
+        const { LogService } = await import('../../functions/services/log-service.js');
+        const env = { MISUB_DB: {}, MISUB_KV: {} };
+        const baseEntry = {
+            status: 'success',
+            type: 'profile',
+            token: 'profile-token',
+            format: 'builtin-clash',
+            domain: 'sub.example.com',
+            summary: '生成 10 个节点 (成功: 1, 失败: 0)',
+            persistenceMode: 'light',
+        };
+
+        const first = LogService.addLog(env, { ...baseEntry, clientIp: '203.0.113.8' });
+        await vi.advanceTimersByTimeAsync(500);
+        await first;
+
+        const second = LogService.addLog(env, { ...baseEntry, clientIp: '203.0.113.9' });
+        await vi.advanceTimersByTimeAsync(500);
+        await second;
+
+        const duplicate = LogService.addLog(env, { ...baseEntry, clientIp: '203.0.113.9' });
+        await vi.advanceTimersByTimeAsync(500);
+        await duplicate;
+
+        const logs = await LogService.getLogs(env);
+        expect(logs.map((log) => log.clientIp).sort()).toEqual(['203.0.113.8', '203.0.113.9']);
+    });
+
+    it('reports total and truncated metadata from getLogsWithMeta', async () => {
+        const d1Storage = createMemoryStorage('d1');
+        const kvStorage = createMemoryStorage('kv');
+
+        createAdapter.mockImplementation((env, type) => (type === 'd1' ? d1Storage : kvStorage));
+        d1Storage.store.set('misub_system_logs:index', ['misub_system_logs:2026-04-15']);
+        d1Storage.store.set('misub_system_logs:2026-04-15', [
+            { id: 'l1', timestamp: Date.now() - 1000 },
+            { id: 'l2', timestamp: Date.now() - 2000 },
+        ]);
+
+        const { LogService } = await import('../../functions/services/log-service.js');
+        const result = await LogService.getLogsWithMeta({ MISUB_DB: {}, MISUB_KV: {} });
+
+        expect(result.total).toBe(2);
+        expect(result.truncated).toBe(false);
+        expect(result.logs.map((log) => log.id)).toEqual(['l1', 'l2']);
+    });
+
+    it('marks truncated when more than 1000 logs exist', async () => {
+        const d1Storage = createMemoryStorage('d1');
+        const kvStorage = createMemoryStorage('kv');
+
+        createAdapter.mockImplementation((env, type) => (type === 'd1' ? d1Storage : kvStorage));
+        const baseTs = Date.now();
+        const many = Array.from({ length: 1001 }, (_, i) => ({
+            id: `log-${i}`,
+            timestamp: baseTs - i * 1000,
+        }));
+        d1Storage.store.set('misub_system_logs:index', ['misub_system_logs:2026-04-15']);
+        d1Storage.store.set('misub_system_logs:2026-04-15', many);
+
+        const { LogService } = await import('../../functions/services/log-service.js');
+        const result = await LogService.getLogsWithMeta({ MISUB_DB: {}, MISUB_KV: {} });
+
+        expect(result.total).toBe(1001);
+        expect(result.truncated).toBe(true);
+        expect(result.logs).toHaveLength(1000);
+        expect(result.logs[0].id).toBe('log-0');
+    });
 });

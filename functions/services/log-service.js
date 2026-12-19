@@ -8,7 +8,8 @@ import { StorageFactory, STORAGE_TYPES } from '../storage-adapter.js';
 const LOG_KV_KEY = 'misub_system_logs';
 const LOG_INDEX_KV_KEY = 'misub_system_logs:index';
 const LOG_BUCKET_PREFIX = 'misub_system_logs:';
-const MAX_LOG_ENTRIES = 200;
+const MAX_LOG_BUCKET_ENTRIES = 200;
+const MAX_LOG_QUERY_ENTRIES = 1000;
 const MAX_LOG_AGE_DAYS = 30;
 const MAX_LOG_AGE_MS = MAX_LOG_AGE_DAYS * 24 * 60 * 60 * 1000;
 const SUCCESS_LOG_COOLDOWN_MS = 5 * 60 * 1000;
@@ -123,6 +124,27 @@ async function readLogsFromStorage(storage) {
         (log) => Date.now() - log.timestamp <= MAX_LOG_AGE_MS
     );
 }
+
+async function readLogsWithMeta(env) {
+    try {
+        const primaryStorage = await resolvePrimaryLogStorage(env);
+        if (!primaryStorage) return { logs: [], total: 0, truncated: false };
+
+        const logs = await readLogsFromStorage(primaryStorage.storage);
+        const legacyStorage = resolveLegacyLogStorage(env, primaryStorage.storageType);
+        const legacyLogs = legacyStorage ? await readLogsFromStorage(legacyStorage) : [];
+
+        const sorted = [...logs, ...legacyLogs].sort((a, b) => b.timestamp - a.timestamp);
+        return {
+            logs: sorted.slice(0, MAX_LOG_QUERY_ENTRIES),
+            total: sorted.length,
+            truncated: sorted.length > MAX_LOG_QUERY_ENTRIES,
+        };
+    } catch (error) {
+        console.error('[LogService] Failed to get logs:', error);
+        return { logs: [], total: 0, truncated: false };
+    }
+}
 // 全局内存队列，用于削峰填谷和防写竞争
 let logBatch = [];
 let isFlushing = false;
@@ -144,8 +166,11 @@ function getLogFingerprint(logEntry) {
     const format = logEntry?.format || 'unknown';
     const status = logEntry?.status || 'unknown';
     const domain = logEntry?.domain || 'unknown';
+    const clientIp = String(logEntry?.clientIp || 'unknown')
+        .trim()
+        .toLowerCase();
     const message = logEntry?.details?.error || logEntry?.summary || '';
-    return `${status}|${type}|${token}|${format}|${domain}|${message}`;
+    return `${status}|${type}|${token}|${format}|${domain}|${clientIp}|${message}`;
 }
 
 function shouldPersistLog(logEntry) {
@@ -240,7 +265,7 @@ export const LogService = {
             logs = logs.filter((log) => now - log.timestamp <= MAX_LOG_AGE_MS);
 
             // 2. 单桶限制数量，避免单 key 无限增长
-            const perBucketLimit = Math.max(MAX_LOG_ENTRIES, 100);
+            const perBucketLimit = MAX_LOG_BUCKET_ENTRIES;
             if (logs.length > perBucketLimit) {
                 logs = logs.slice(0, perBucketLimit);
             }
@@ -282,21 +307,16 @@ export const LogService = {
      * @param {Object} env - Cloudflare Environment
      */
     async getLogs(env) {
-        try {
-            const primaryStorage = await resolvePrimaryLogStorage(env);
-            if (!primaryStorage) return [];
+        const { logs } = await readLogsWithMeta(env);
+        return logs;
+    },
 
-            const logs = await readLogsFromStorage(primaryStorage.storage);
-            const legacyStorage = resolveLegacyLogStorage(env, primaryStorage.storageType);
-            const legacyLogs = legacyStorage ? await readLogsFromStorage(legacyStorage) : [];
-
-            return [...logs, ...legacyLogs]
-                .sort((a, b) => b.timestamp - a.timestamp)
-                .slice(0, MAX_LOG_ENTRIES);
-        } catch (error) {
-            console.error('[LogService] Failed to get logs:', error);
-            return [];
-        }
+    /**
+     * 获取日志列表及总数/截断信息
+     * @param {Object} env - Cloudflare Environment
+     */
+    async getLogsWithMeta(env) {
+        return await readLogsWithMeta(env);
     },
 
     /**

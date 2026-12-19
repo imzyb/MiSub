@@ -326,13 +326,21 @@ export async function decorateSubscriptionsWithSnapshots(env, subscriptions = []
                     userInfo = null;
                 }
             }
-            return {
+            const decorated = {
                 ...sub,
                 nodeCount: Number(row.node_count) || sub.nodeCount || 0,
                 userInfo,
                 lastUpdate: row.last_success_at || sub.lastUpdate || null,
                 nodePersistenceState: row.state,
             };
+            // 开启持久化后输出链路以快照为准，旧保护性缓存不再写入；
+            // 卡片“缓存时间”读取 nodeCacheUpdatedAt/nodeCacheCount，这里从快照同步。
+            if (sub.enableNodeCache === true) {
+                decorated.nodeCacheUpdatedAt = row.last_success_at || sub.nodeCacheUpdatedAt || null;
+                decorated.nodeCacheCount =
+                    Number(row.node_count) || Number(sub.nodeCacheCount) || 0;
+            }
+            return decorated;
         });
     } catch (error) {
         console.warn('[NodePersistence] decorate subscriptions failed:', error?.message || error);

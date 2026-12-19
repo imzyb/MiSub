@@ -128,6 +128,25 @@ const IP_GEOLOCATION_PROVIDERS = [
                       asn: data.asn || String(data.org || '').match(/^AS\d+/)?.[0],
                   },
     },
+    {
+        name: 'ip2location.io',
+        buildUrl: (ip) => `https://api.ip2location.io/?ip=${encodeURIComponent(ip)}`,
+        buildRequestInit: (settings) => {
+            const apiKey = String(
+                settings?.IP2LocationApiKey || settings?.ip2locationApiKey || ''
+            ).trim();
+            return apiKey ? { headers: { Authorization: `Bearer ${apiKey}` } } : {};
+        },
+        parse: (data) =>
+            data?.error || !data?.ip
+                ? null
+                : {
+                      country: data.country_name || data.country_code,
+                      city: data.city_name,
+                      isp: data.as || data.isp,
+                      asn: data.asn ? `AS${String(data.asn).replace(/^AS/i, '')}` : undefined,
+                  },
+    },
 ];
 
 function hasGeolocationValue(info) {
@@ -139,6 +158,16 @@ function hasGeolocationValue(info) {
     );
 }
 
+function hasUsableGeolocation(info) {
+    if (!info || typeof info !== 'object') return false;
+    return ['country', 'city', 'isp', 'asn'].some((key) => {
+        const value = info[key];
+        if (value === undefined || value === null) return false;
+        const text = String(value).trim();
+        return Boolean(text) && text !== 'N/A' && text !== 'Unknown';
+    });
+}
+
 function mergeMissingGeolocationValues(current = {}, incoming = {}) {
     const merged = { ...current };
     for (const key of ['country', 'city', 'isp', 'asn']) {
@@ -147,7 +176,7 @@ function mergeMissingGeolocationValues(current = {}, incoming = {}) {
     return merged;
 }
 
-async function fetchIpGeolocation(clientIp) {
+async function fetchIpGeolocation(clientIp, settings = {}) {
     if (
         !clientIp ||
         clientIp === 'N/A' ||
@@ -163,6 +192,7 @@ async function fetchIpGeolocation(clientIp) {
             const response = await fetch(provider.buildUrl(clientIp), {
                 cf: { timeout: 3000 },
                 ...(provider.requestInit || {}),
+                ...(provider.buildRequestInit ? provider.buildRequestInit(settings) : {}),
             });
             if (!response.ok) continue;
             const body = provider.read ? await provider.read(response) : await response.json();
@@ -227,16 +257,31 @@ export async function sendTgNotification(settings, message) {
  * @param {string} type - 通知类型 (支持 HTML)
  * @param {string} clientIp - 客户端IP
  * @param {string} additionalData - 额外数据 (支持 HTML)
+ * @param {Object|null} [geoOverride] - 已采集的 Cloudflare 地理信息，传入后不再请求外部 IP 库
  * @returns {Promise<boolean>} - 是否发送成功
  */
-export async function sendEnhancedTgNotification(settings, type, clientIp, additionalData = '') {
+export async function sendEnhancedTgNotification(
+    settings,
+    type,
+    clientIp,
+    additionalData = '',
+    geoOverride = null
+) {
     if (!settings.BotToken || !settings.ChatID) {
         return false;
     }
 
     let locationInfo = '';
 
-    const ipInfo = await fetchIpGeolocation(clientIp);
+    const overrideInfo = hasUsableGeolocation(geoOverride)
+        ? {
+              country: geoOverride.country,
+              city: geoOverride.city,
+              isp: geoOverride.isp,
+              asn: geoOverride.asn,
+          }
+        : null;
+    const ipInfo = overrideInfo || (await fetchIpGeolocation(clientIp, settings));
     if (ipInfo) {
         const asn = ipInfo.asn
             ? String(ipInfo.asn).startsWith('AS')
