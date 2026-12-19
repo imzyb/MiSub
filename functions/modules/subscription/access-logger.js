@@ -1,7 +1,44 @@
 import { LogService, anonymizeLogToken } from '../../services/log-service.js';
+import { getClientMeta } from '../../utils/request-client-meta.js';
 
 export function shouldSkipLogging(userAgentHeader) {
-    return userAgentHeader.includes('MiSub-Backend') || userAgentHeader.includes('TelegramBot');
+    const userAgent = String(userAgentHeader || '');
+    return userAgent.includes('MiSub-Backend') || userAgent.includes('TelegramBot');
+}
+
+function buildIdentity({ profileIdentifier, token }) {
+    const type = profileIdentifier ? 'profile' : 'token';
+    return {
+        type,
+        token: anonymizeLogToken(profileIdentifier ? profileIdentifier : token, type),
+    };
+}
+
+function resolveSuccessStatus(stats, statusOverride) {
+    if (statusOverride) return statusOverride;
+    if (stats?.cached) return 'success';
+    const failCount = Number(stats?.failCount) || 0;
+    const successCount = Number(stats?.successCount) || 0;
+    if (failCount > 0 && successCount === 0) return 'error';
+    if (failCount > 0) return 'partial';
+    return 'success';
+}
+
+function buildSuccessSummary(stats, status, errorText) {
+    const totalNodes = Number(stats?.totalNodes) || 0;
+    const sourceCount = Number(stats?.sourceCount) || 0;
+    const successCount = Number(stats?.successCount) || 0;
+    const failCount = Number(stats?.failCount) || 0;
+    if (stats?.cached) {
+        return `缓存命中：${totalNodes} 个节点 (来源: ${sourceCount})`;
+    }
+    if (status === 'error') {
+        return `转换失败: ${errorText || '未知错误'}`;
+    }
+    if (status === 'partial' && errorText) {
+        return `部分成功: ${errorText}`;
+    }
+    return `生成 ${totalNodes} 个节点 (成功: ${successCount}, 失败: ${failCount})`;
 }
 
 export function logAccessSuccess({
@@ -15,44 +52,40 @@ export function logAccessSuccess({
     profileId,
     subName,
     domain,
+    statusOverride,
+    errorMessage,
 }) {
     const stats = context?.generationStats || {};
-    const clientIp =
-        request.headers.get('CF-Connecting-IP') ||
-        request.headers.get('X-Real-IP') ||
-        request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
-        'N/A';
-    const country = request.headers.get('CF-IPCountry') || 'N/A';
+    const { clientIp, geoInfo } = getClientMeta(request);
+    const identity = buildIdentity({ profileIdentifier, token });
+    const errorText = errorMessage ? String(errorMessage) : '';
+    const status = resolveSuccessStatus(stats, statusOverride);
+    const isCached = stats.cached === true;
+    const details = {
+        totalNodes: stats.totalNodes || 0,
+        sourceCount: stats.sourceCount || 0,
+        successCount: isCached ? 0 : stats.successCount || 0,
+        failCount: isCached ? 0 : stats.failCount || 0,
+        duration: stats.duration || 0,
+        ...(isCached ? { cached: true } : {}),
+        ...(errorText ? { error: errorText } : {}),
+    };
 
     const payload = {
         profileName: subName || 'Unknown Profile',
         // [Fix] 日志归属使用内部唯一 ID：同名订阅组不会串台，改名也不影响历史归属
         profileId: profileId || null,
         clientIp,
-        geoInfo: {
-            country,
-            city: request.cf?.city,
-            isp: request.cf?.asOrganization,
-            asn: request.cf?.asn,
-        },
+        geoInfo,
         userAgent: userAgentHeader || 'Unknown',
-        status: 'success',
+        status,
         format: targetFormat,
-        type: profileIdentifier ? 'profile' : 'token',
-        token: anonymizeLogToken(
-            profileIdentifier ? profileIdentifier : token,
-            profileIdentifier ? 'profile' : 'token'
-        ),
+        type: identity.type,
+        token: identity.token,
         domain,
         persistenceMode: context?.accessLogPersistenceMode || 'light',
-        details: {
-            totalNodes: stats.totalNodes || 0,
-            sourceCount: stats.sourceCount || 0,
-            successCount: stats.successCount || 0,
-            failCount: stats.failCount || 0,
-            duration: stats.duration || 0,
-        },
-        summary: `生成 ${stats.totalNodes || 0} 个节点 (成功: ${stats.successCount || 0}, 失败: ${stats.failCount || 0})`,
+        details,
+        summary: buildSuccessSummary(stats, status, errorText),
     };
 
     if (context?.waitUntil) {
@@ -74,32 +107,21 @@ export function logAccessError({
     errorMessage,
 }) {
     const stats = context?.generationStats || {};
-    const clientIp =
-        request.headers.get('CF-Connecting-IP') ||
-        request.headers.get('X-Real-IP') ||
-        request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
-        'N/A';
-    const country = request.headers.get('CF-IPCountry') || 'N/A';
+    const { clientIp, geoInfo } = getClientMeta(request);
+    const identity = buildIdentity({ profileIdentifier, token });
+    const errorText = errorMessage ? String(errorMessage) : 'Unknown error';
 
     const payload = {
         profileName: subName || 'Unknown Profile',
         // [Fix] 日志归属使用内部唯一 ID：同名订阅组不会串台，改名也不影响历史归属
         profileId: profileId || null,
         clientIp,
-        geoInfo: {
-            country,
-            city: request.cf?.city,
-            isp: request.cf?.asOrganization,
-            asn: request.cf?.asn,
-        },
+        geoInfo,
         userAgent: userAgentHeader || 'Unknown',
         status: 'error',
         format: targetFormat,
-        type: profileIdentifier ? 'profile' : 'token',
-        token: anonymizeLogToken(
-            profileIdentifier ? profileIdentifier : token,
-            profileIdentifier ? 'profile' : 'token'
-        ),
+        type: identity.type,
+        token: identity.token,
         domain,
         persistenceMode: context?.accessLogPersistenceMode || 'light',
         details: {
@@ -108,9 +130,9 @@ export function logAccessError({
             successCount: stats.successCount || 0,
             failCount: stats.failCount || 0,
             duration: stats.duration || 0,
-            error: errorMessage,
+            error: errorText,
         },
-        summary: `转换失败: ${errorMessage}`,
+        summary: `转换失败: ${errorText}`,
     };
 
     if (context?.waitUntil) {
