@@ -39,6 +39,60 @@ function parsePort(port) {
     return Number.isFinite(num) ? num : undefined;
 }
 
+// sing-box 的传输类型只有 http / ws / grpc / quic / httpupgrade，TCP（默认）不输出 transport。
+// 写成 type: 'tcp' 或 'h2' 会让 sing-box 在启动时拒绝整份配置。
+const SINGBOX_TRANSPORT_TYPES = new Set([
+    'http',
+    'ws',
+    'grpc',
+    'quic',
+    'httpupgrade',
+    'xhttp',
+]);
+
+/**
+ * 按 Clash 的 network 字段填充 sing-box 的 transport。
+ * @returns {boolean} false 表示这种传输方式 sing-box 不支持，调用方应丢弃该节点
+ */
+function buildV2RayTransport(outbound, proxy) {
+    const network = String(proxy.network || 'tcp').toLowerCase();
+    if (!network || network === 'tcp') return true;
+    // h2 是 Clash 的叫法，sing-box 里对应 http
+    const transportType = network === 'h2' ? 'http' : network;
+    if (!SINGBOX_TRANSPORT_TYPES.has(transportType)) return false;
+
+    outbound.transport = { type: transportType };
+    const wsOpts = proxy['ws-opts'] || proxy.wsOpts;
+    if (transportType === 'ws' && wsOpts) {
+        if (wsOpts.path) outbound.transport.path = wsOpts.path;
+        if (wsOpts.headers?.Host) outbound.transport.headers = { Host: wsOpts.headers.Host };
+    }
+    const grpcOpts = proxy['grpc-opts'] || proxy.grpcOpts;
+    if (transportType === 'grpc' && grpcOpts?.['grpc-service-name']) {
+        outbound.transport.service_name = grpcOpts['grpc-service-name'];
+    }
+    const httpOpts = proxy['h2-opts'] || proxy.h2Opts || proxy['http-opts'] || proxy.httpOpts;
+    if (transportType === 'http' && httpOpts) {
+        if (httpOpts.path) outbound.transport.path = httpOpts.path;
+        if (httpOpts.host) {
+            outbound.transport.host = Array.isArray(httpOpts.host)
+                ? httpOpts.host
+                : [httpOpts.host];
+        }
+    }
+    if (transportType === 'xhttp') {
+        const xhttpOpts = proxy['xhttp-opts'] || proxy.xhttpOpts;
+        if (xhttpOpts?.path) outbound.transport.path = xhttpOpts.path;
+        if (xhttpOpts?.host) {
+            outbound.transport.host = Array.isArray(xhttpOpts.host)
+                ? xhttpOpts.host
+                : [xhttpOpts.host];
+        }
+        if (xhttpOpts?.mode) outbound.transport.mode = xhttpOpts.mode;
+    }
+    return true;
+}
+
 function buildOutbound(proxy) {
     if (!proxy || !proxy.server || !proxy.port) return null;
 
@@ -86,52 +140,32 @@ function buildOutbound(proxy) {
                 outbound.tls.insecure = true;
             }
         }
-        // sing-box 不接受 transport.type 为 'tcp'（TCP 是默认传输，必须省略 transport 字段），
-        // 否则会报 "unknown transport type: tcp"，导致整个订阅无法导入。
-        if (proxy.network === 'ws') {
-            outbound.transport = { type: 'ws' };
-            if (proxy['ws-opts']?.path || proxy.wsOpts?.path) {
-                outbound.transport.path = proxy['ws-opts']?.path || proxy.wsOpts?.path;
-            }
-            const host = proxy['ws-opts']?.headers?.Host || proxy.wsOpts?.headers?.Host;
-            if (host) outbound.transport.headers = { Host: host };
-        }
+        if (!buildV2RayTransport(outbound, proxy)) return null;
     } else if (type === 'vless') {
         outbound.type = 'vless';
         outbound.server = server;
         outbound.server_port = port;
         outbound.uuid = proxy.uuid || '';
-        // 同上：network 为 'tcp' 时必须省略 transport，否则 sing-box 会报 unknown transport type: tcp。
-        if (proxy.network && proxy.network !== 'tcp') {
-            outbound.transport = { type: proxy.network };
-            if (proxy.network === 'ws') {
-                const wsOpts = proxy['ws-opts'] || proxy.wsOpts;
-                if (wsOpts?.path) outbound.transport.path = wsOpts.path;
-                if (wsOpts?.headers?.Host)
-                    outbound.transport.headers = { Host: wsOpts.headers.Host };
-            } else if (proxy.network === 'grpc') {
-                const grpcOpts = proxy['grpc-opts'] || proxy.grpcOpts;
-                if (grpcOpts?.['grpc-service-name'])
-                    outbound.transport.service_name = grpcOpts['grpc-service-name'];
-            } else if (proxy.network === 'xhttp') {
-                const xhttpOpts = proxy['xhttp-opts'] || proxy.xhttpOpts;
-                if (xhttpOpts?.path) outbound.transport.path = xhttpOpts.path;
-                if (xhttpOpts?.host) outbound.transport.host = xhttpOpts.host;
-                if (xhttpOpts?.mode) outbound.transport.mode = xhttpOpts.mode;
-            }
-        }
+        if (!buildV2RayTransport(outbound, proxy)) return null;
         if (proxy.flow) outbound.flow = proxy.flow;
-        if (proxy.reality_opts || proxy['reality-opts']) {
-            const reality = proxy.reality_opts || proxy['reality-opts'];
+        const reality = proxy.reality_opts || proxy['reality-opts'];
+        // vless 的 TLS 不只来自 Reality：普通 tls 节点也必须显式 enabled，
+        // 否则 sing-box 视为未启用 TLS，节点会静默连不上。
+        if (reality || proxy.tls) {
             outbound.tls = {
                 enabled: true,
                 server_name: proxy.sni || proxy.servername || server,
-                utls: { enabled: true, fingerprint: proxy['client-fingerprint'] || 'chrome' },
-                reality: {
-                    enabled: true,
-                    public_key: reality['public-key'] || reality.public_key,
-                    short_id: reality['short-id'] || reality.short_id,
-                },
+            };
+        }
+        if (reality) {
+            outbound.tls.utls = {
+                enabled: true,
+                fingerprint: proxy['client-fingerprint'] || 'chrome',
+            };
+            outbound.tls.reality = {
+                enabled: true,
+                public_key: reality['public-key'] || reality.public_key,
+                short_id: reality['short-id'] || reality.short_id,
             };
         }
     } else if (type === 'trojan') {
@@ -195,12 +229,6 @@ function buildOutbound(proxy) {
             enabled: true,
             server_name: proxy.sni || proxy.servername || server,
         };
-    } else if (type === 'snell') {
-        outbound.type = 'snell';
-        outbound.server = server;
-        outbound.server_port = port;
-        outbound.psk = proxy.psk || proxy.password || '';
-        if (proxy.version) outbound.version = Number(proxy.version);
     } else if (type === 'wireguard') {
         outbound.type = 'wireguard';
         outbound.server = server;

@@ -1,7 +1,7 @@
 ---
 title: Development Standards
 created: 2026-09-06
-updated: 2026-11-23
+updated: 2026-12-14
 type: architecture
 status: active
 tags: [misub, architecture, frontend, backend, standards, conventions, testing]
@@ -37,10 +37,10 @@ MiSub 前后端开发约定。所有新代码与重构应遵循本页约定；�
 ### 自动化与格式化（现状）
 
 - 根级编辑器配置已覆盖缩进 / 换行 / 编码，编辑器应自动读取。
-- Prettier **已引入**：devDependency `prettier ^3.9.6`，并提供 `npm run format` / `npm run format:check`，覆盖后端、前端、测试与文档。
-- 但仓库当前**没有** Prettier 配置文件（也没有忽略清单），等于使用 Prettier 默认值（2 空格缩进、双引号），与现状的 4 空格 + 单引号不一致。因此在补齐配置（至少 4 空格缩进、单引号）之前，**不要对整仓跑 `format` / `format:check`**；需要时只对本次改动的文件执行 `npx --no-install prettier --check <file>`，不通过再 `--write`。
-- 若要把历史文件统一格式化：先补 Prettier 配置（并视需要补忽略清单，排除构建产物与示例目录），再全量跑测试（基线 190 文件 / 1184 用例全绿）确认无行为变化，最后单独提一个纯格式提交。
-- ESLint 仍未引入；引入时同样先加配置、再全量跑测试验证无行为变化，单独提交。
+- Prettier **已引入并已带配置**：devDependency `prettier ^3.9.6`，`.prettierrc.json`（单引号、4 空格缩进、`printWidth 100`、LF），并提供 `npm run format` / `npm run format:check`，覆盖后端、前端、测试与文档。
+- 存量文件尚未全部按配置格式化（2026-12-14 实测 54 个文件不通过 `--check`），也没有 `.prettierignore`。因此**不要对整仓跑 `format` / `format:check`**；只对本次改动的文件执行 `npx --no-install prettier --check <file>`，不通过再 `--write`。改动前的版本本身就不符合格式的文件，不要顺手整文件格式化（会混入大量无关 diff）。
+- 若要把历史文件统一格式化：先视需要补忽略清单（排除构建产物与示例目录），再全量跑测试确认无行为变化，最后单独提一个纯格式提交。
+- ESLint **已引入**：`eslint.config.js` 只开 `no-undef`（拦截「漏 import 导致线上 500」这一类问题），用 `npm run lint` 执行；代码风格交给 Prettier，业务规则交给各模块自己的测试。
 
 ## Frontend Structure
 
@@ -51,7 +51,7 @@ MiSub 前后端开发约定。所有新代码与重构应遵循本页约定；�
     - 其余组件按业务域组织：功能模块、弹窗、表单、布局、节点、订阅组、设置、订阅、公开页面。
 - 页面与路由分离；路由表是模块级常量，标题使用翻译键，切换语言后重新求值。
 - 状态用 Pinia；可复用逻辑放组合式函数。
-- API 调用统一走 API 封装与接口常量，**禁止在组件里硬编码 API 路径字面量**。
+- API 调用统一走 API 封装与接口常量，**禁止在组件里硬编码 API 路径字面量**。（现状：`src/constants/api-endpoints.js` 尚无调用方且不完整，存量仍有 18 个文件 40 处硬编码路径，属待清理项；新代码不要继续添加。）
 - i18n 文案统一进同一份消息表；语言切换只改文字，不改布局 / 样式 / 结构。新增文案必须中英文同步补齐，缺失会回退成 key 文本，等于界面露出原始 key。
 - 全站交互统一使用共享组件，不要自己造一套：
     - 确认弹窗走统一的确认弹窗机制（已内置 Promise 化、同一时刻只挂一个待确认项、无宿主时回退浏览器原生确认框），**禁止使用 `window.confirm()`**。
@@ -72,20 +72,23 @@ MiSub 前后端开发约定。所有新代码与重构应遵循本页约定；�
 - 数据访问统一走存储适配层（KV / D1 抽象），**禁止直接访问底层 KV / D1 绑定**；节点快照的读写统一走节点持久化服务，避免出现第二份节点数据。
 - 订阅输出格式的差异隔离在转换 / 生成器 / 渲染层。
 - 自动更新的唯一判定在统一的自动更新工具中（只有显式 `autoUpdate === false` 才算暂停）：定时同步、批量刷新、外部 API 批量刷新都会跳过暂停的订阅，单条手动刷新不受影响。通知与备份文件名的时间一律按北京时间（UTC+8）。
-- 定时刷新没有并发数、单订阅超时、并行开关一类的可调参数，实际固定为并发 6、单订阅超时 15 秒；只受“启用 Cron”开关与“已开启 D1 节点持久化”影响。`/cron` 与登录后的 `POST /api/cron/trigger` 走同一条节点快照刷新；`/cron-dashboard` 不再提供触发接口，其 POST 返回 405。
+- 定时刷新没有并发数、单订阅超时、并行开关一类的可调参数，实际固定为并发 6、单订阅单次拉取超时 18 秒（失败后最多重试 1 次）；只受“启用 Cron”开关与“已开启 D1 节点持久化”影响。`/cron` 与登录后的 `POST /api/cron/trigger` 走同一条节点快照刷新；`/cron-dashboard` 不再提供触发接口，其 POST 返回 405。
 - 超过 ~800 行的文件应拆。当前体量最大的几处：中英双语文案聚合（体量大但结构简单，属可接受的例外）、Telegram 机器人消息处理（拆分候选），其后是存储适配层、API 路由层与节点转换工具。
 
 ## Testing
 
 - 测试文件统一放在单元测试目录，kebab-case 命名；全局测试环境负责补齐浏览器存储 API 的内存实现。
-- 当前基线：190 个测试文件、1184 个用例全绿（`npx vitest run`，2026-11-23 实测）。
+- 当前基线：236 个测试文件、1432 个用例全绿（`npx vitest run`，2026-12-18 实测）。
+- 单条用例超时为 15 秒（`vitest.config.js`）：整包并发时入口与订阅链路的模块图很大，默认的 5 秒会出现「单独跑能过」的假失败。
 - 行为变更用 TDD：先写复现失败的测试，再修复，再跑针对性测试。
 - 涉及外部资源（订阅 URL、cookie、token、webhook）必须使用脱敏后的样例数据，**禁止真实凭据进入测试 / 提交**。
 - 新增 / 改动功能要配对应守卫测试，命名沿用既有约定：外部管理 API、国际化渲染、节点持久化、订阅标识解析各有固定的命名前缀。
+- 改动存储适配层的 SQL、行键或序列化时，要有用 Miniflare 跑真实 D1 / KV 的用例（写法见 `telegram-d1-row-level.test.js`、`storage-settings-strict-read.test.js`）。假的对象库只验证调用形态，查不出绑错了行键这类错误。
+- 用例里 mount 的组件若含 `defineAsyncComponent` 的子组件，要在 `afterEach` 里 `await vi.dynamicImportSettled()`（写法见 `dashboard-health-view.test.js`）。这些子组件每次 mount 都会触发一次真实的动态 import，做了 stub 也一样：test-utils 建 stub 时照样调用它的加载函数，而且不等待结果。用例结束后仍未完成的加载会在测试环境销毁时被拒绝，表现为「用例全部通过、但 vitest 退出码为 1」，只在整包并发、转换较慢时出现。
 - 提交前必跑：
-    - `npm run test:run`（全量，基线 190 文件 / 1184 用例全绿）
+    - `npm run test:run`（全量，基线 236 文件 / 1432 用例全绿）
     - `npm run build`
-    - 可选 `npm run test:coverage` 看覆盖率（v8 引擎，覆盖前端与后端源码）。
+    - 可选 `npm run test:coverage` 看覆盖率（v8 引擎）。依赖 `@vitest/coverage-v8`，它的版本必须与 `vitest` 完全一致，升级时一起升；v8 provider 解析不了 `.vue` 单文件组件，这些文件会被排除并打印警告，`.js` 源码的覆盖率正常。
 
 ## Git / Commit
 

@@ -189,10 +189,13 @@ async function fetchIpGeolocation(clientIp, settings = {}) {
     for (const provider of IP_GEOLOCATION_PROVIDERS) {
         if (provider.supports && !provider.supports(clientIp)) continue;
         try {
+            const providerInit = provider.buildRequestInit
+                ? provider.buildRequestInit(settings)
+                : provider.requestInit || {};
             const response = await fetch(provider.buildUrl(clientIp), {
                 cf: { timeout: 3000 },
                 ...(provider.requestInit || {}),
-                ...(provider.buildRequestInit ? provider.buildRequestInit(settings) : {}),
+                ...providerInit,
             });
             if (!response.ok) continue;
             const body = provider.read ? await provider.read(response) : await response.json();
@@ -276,6 +279,16 @@ export async function sendEnhancedTgNotification(
     const overrideInfo = hasUsableGeolocation(geoOverride)
         ? {
               country: geoOverride.country,
+              city: geoOverride.city,
+              isp: geoOverride.isp,
+              asn: geoOverride.asn,
+          }
+        : null;
+    const ipInfo = overrideInfo || (await fetchIpGeolocation(clientIp, settings));
+    const overrideInfo = hasUsableGeolocation(geoOverride)
+        ? {
+              country: geoOverride.country,
+              region: geoOverride.region,
               city: geoOverride.city,
               isp: geoOverride.isp,
               asn: geoOverride.asn,

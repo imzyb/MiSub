@@ -6,6 +6,8 @@ const state = {
         enableNodePersistence: true,
         autoUpdateInterval: 0,
     },
+    // 为 true 时模拟设置读取持续失败
+    settingsReadsFail: false,
     subscriptions: [],
     snapshots: new Map(),
     hops: [],
@@ -23,7 +25,15 @@ vi.mock('../../functions/storage-adapter.js', () => ({
         resolveKV: vi.fn(() => null),
         createAdapter: vi.fn(() => ({
             async get(key) {
-                return key === 'worker_settings_v1' ? state.settings : null;
+                if (key !== 'worker_settings_v1') return null;
+                // 与真实适配器一致：读失败时返回 null，而不是抛错
+                return state.settingsReadsFail ? null : state.settings;
+            },
+            async readSettingsStrictly() {
+                if (state.settingsReadsFail) {
+                    throw new Error('D1_ERROR: network timeout');
+                }
+                return state.settings || null;
             },
             async put(key, value) {
                 if (key === 'worker_settings_v1') state.settings = value;
@@ -73,6 +83,7 @@ const subs = (count) =>
 describe('节点持久化：启用即全量回填（内部接口链）', () => {
     beforeEach(() => {
         state.settings = { storageType: 'd1', enableNodePersistence: true, autoUpdateInterval: 0 };
+        state.settingsReadsFail = false;
         state.subscriptions = subs(8);
         state.snapshots = new Map();
         state.hops = [];
@@ -158,5 +169,89 @@ describe('节点持久化：启用即全量回填（内部接口链）', () => {
         });
         expect(result.ran).toBe(1);
         expect(state.airportFetches).toHaveLength(1);
+    });
+
+    it('回填写回状态时不会覆盖批处理期间用户保存的设置', async () => {
+        const { startNodeBackfill, runNextBackfillBatch } = await import(
+            '../../functions/services/node-persistence-service.js'
+        );
+        state.subscriptions = subs(8);
+        const started = await startNodeBackfill({ MISUB_DB: {} }, { requestUrl: 'https://m/x' });
+
+        // 一批回填要拉 6 个机场、可持续十几秒：期间用户在页面上保存了设置。
+        // 只在抓取机场时模拟保存——回填链末尾的自触发请求发生在写回之后，不能算进去。
+        globalThis.fetch = vi.fn(async (input) => {
+            const url = typeof input === 'string' ? input : input.url;
+            if (url.includes('/api/internal/node-backfill')) {
+                return new Response(JSON.stringify({ success: true }), { status: 200 });
+            }
+            state.settings = { ...state.settings, FileName: '用户刚改的名字' };
+            return new Response('trojan://pass@a.example:443#HK', { status: 200 });
+        });
+
+        await runNextBackfillBatch(
+            { MISUB_DB: {} },
+            { requestUrl: 'https://m/x', state: started.state }
+        );
+
+        expect(state.settings.FileName).toBe('用户刚改的名字');
+        expect(state.settings.nodePersistenceBackfill.status).toBe('running');
+        expect(state.settings.nodePersistenceBackfill.pendingIds).toHaveLength(2);
+    });
+
+    it('写回前重读设置失败时不写入，不会把其余设置清空', async () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { startNodeBackfill, runNextBackfillBatch } = await import(
+            '../../functions/services/node-persistence-service.js'
+        );
+        state.subscriptions = subs(8);
+        state.settings = { ...state.settings, mytoken: 'user-token', FileName: '配置.yaml' };
+        const started = await startNodeBackfill({ MISUB_DB: {} }, { requestUrl: 'https://m/x' });
+        const settingsBefore = { ...state.settings };
+
+        // 抓完机场之后存储开始读失败：写回前的那次重读拿不到任何设置
+        globalThis.fetch = vi.fn(async (input) => {
+            const url = typeof input === 'string' ? input : input.url;
+            if (url.includes('/api/internal/node-backfill')) {
+                return new Response(JSON.stringify({ success: true }), { status: 200 });
+            }
+            state.settingsReadsFail = true;
+            return new Response('trojan://pass@a.example:443#HK', { status: 200 });
+        });
+
+        await runNextBackfillBatch(
+            { MISUB_DB: {} },
+            { requestUrl: 'https://m/x', state: started.state }
+        );
+        warnSpy.mockRestore();
+
+        // 读不到最新设置就什么都不写：用空对象写回去会清掉令牌、存储类型等全部设置
+        expect(state.settings).toEqual(settingsBefore);
+    });
+
+    it('同一订阅并发刷新时，后来者等到这次刷新的结果，而不是拿到没有 success 的「已跳过」', async () => {
+        const { refreshSubscriptionSnapshot } = await import(
+            '../../functions/services/node-persistence-service.js'
+        );
+        let releaseFetch;
+        globalThis.fetch = vi.fn(
+            () =>
+                new Promise((resolve) => {
+                    releaseFetch = () =>
+                        resolve(new Response('trojan://pass@a.example:443#HK', { status: 200 }));
+                })
+        );
+        const sub = subs(1)[0];
+        const env = { MISUB_DB: {} };
+
+        const first = refreshSubscriptionSnapshot(env, sub);
+        const second = refreshSubscriptionSnapshot(env, sub);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        releaseFetch();
+
+        const [firstResult, secondResult] = await Promise.all([first, second]);
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+        expect(firstResult.success).toBe(true);
+        expect(secondResult).toMatchObject({ success: true, nodeCount: 1 });
     });
 });

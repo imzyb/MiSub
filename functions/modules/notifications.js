@@ -9,6 +9,7 @@ import {
     completeNodeBackfill,
     isNodePersistenceEnabled,
     refreshSubscriptionSnapshot,
+    SNAPSHOT_FETCH_TIMEOUT_MS,
 } from '../services/node-persistence-service.js';
 import { KV_KEY_SUBS, KV_KEY_SETTINGS, DEFAULT_SETTINGS, SYSTEM_CONSTANTS } from './config.js';
 import { selectCronSubscriptions } from './cron-selection.js';
@@ -68,6 +69,29 @@ async function persistSubscriptionsForCron(storageAdapter, subscriptions) {
 }
 
 /**
+ * 把通知去重时间戳写回订阅记录。
+ * 调用方拿到的 sub 都是从存储读出的副本：只改内存不落库，去重永远不会生效——
+ * 临期窗口内每次定时任务、每次打开后台都会重复发同一条提醒。
+ */
+async function persistNotifyTimestamp(env, subscriptionId, patch) {
+    if (!subscriptionId) return;
+    try {
+        const { StorageFactory } = await import('../storage-adapter.js');
+        const storageAdapter = StorageFactory.createAdapter(
+            env,
+            await StorageFactory.getStorageType(env)
+        );
+        if (typeof storageAdapter.updateSubscriptionById !== 'function') return;
+        await storageAdapter.updateSubscriptionById(subscriptionId, (current) => ({
+            ...current,
+            ...patch,
+        }));
+    } catch (error) {
+        console.warn('[Notify] Failed to persist notification timestamp:', error?.message || error);
+    }
+}
+
+/**
  * 检查并发送订阅到期和流量预警通知
  */
 export async function checkAndNotify(sub, settings, env) {
@@ -92,6 +116,7 @@ export async function checkAndNotify(sub, settings, env) {
                 const sent = await sendCoreTg(settings, message);
                 if (sent) {
                     sub.lastNotifiedExpire = now;
+                    await persistNotifyTimestamp(env, sub.id, { lastNotifiedExpire: now });
                 }
             }
         }
@@ -114,6 +139,7 @@ export async function checkAndNotify(sub, settings, env) {
                 const sent = await sendCoreTg(settings, message);
                 if (sent) {
                     sub.lastNotifiedTraffic = now;
+                    await persistNotifyTimestamp(env, sub.id, { lastNotifiedTraffic: now });
                 }
             }
         }
@@ -122,7 +148,8 @@ export async function checkAndNotify(sub, settings, env) {
 
 /** Cron 刷新并发数与单订阅超时，供 /cron 与 /api/cron/trigger 共用 */
 export const CRON_REFRESH_CONCURRENCY = 6;
-export const CRON_REFRESH_TIMEOUT_MS = 15000;
+// /api/cron/status 把这个值展示为真实运行参数，必须与快照刷新实际使用的超时一致
+export const CRON_REFRESH_TIMEOUT_MS = SNAPSHOT_FETCH_TIMEOUT_MS;
 
 /**
  * 处理定时任务的通知更新（并行处理版本）

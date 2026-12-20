@@ -107,8 +107,12 @@ describe('clearProfileDownloadCounts scope', () => {
         expect(count).toBe(1);
         expect(adapter.delete).toHaveBeenCalledWith(`${PROFILE_DOWNLOAD_COUNT_PREFIX}p1`);
         expect(adapter.delete).not.toHaveBeenCalledWith(`${PROFILE_DOWNLOAD_COUNT_PREFIX}p2`);
-        expect(profiles[0].downloadCount).toBe(0);
-        expect(profiles[1].downloadCount).toBe(7);
+        // 写回的必须是完整列表且只归零目标项：putAllProfiles 在 KV 上是整包覆盖
+        expect(adapter.putAllProfiles).toHaveBeenCalledTimes(1);
+        expect(adapter.putAllProfiles.mock.calls[0][0]).toEqual([
+            { id: 'p1', downloadCount: 0 },
+            { id: 'p2', downloadCount: 7 },
+        ]);
     });
 
     it('resets every profile when no scope is provided', async () => {
@@ -121,6 +125,9 @@ describe('clearProfileDownloadCounts scope', () => {
         const count = await clearProfileDownloadCounts(adapter);
 
         expect(count).toBe(2);
-        expect(profiles.every((p) => p.downloadCount === 0)).toBe(true);
+        expect(adapter.putAllProfiles.mock.calls[0][0]).toEqual([
+            { id: 'p1', downloadCount: 0 },
+            { id: 'p2', downloadCount: 0 },
+        ]);
     });
 });

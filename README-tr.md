@@ -122,9 +122,10 @@ Veritabanını Pages ayarlarından bağlayın:
 - `ADMIN_PASSWORD`: Yönetici giriş parolası. Tanımlanmazsa varsayılan parola `admin` olur.
 - `COOKIE_SECRET`: Kararlı oturum imzalama gizli anahtarı.
 - `CORS_ORIGINS`: API istekleri için izin verilen tarayıcı kaynakları.
-- `CRON_SECRET`: Harici cron tetikleyicileri tarafından kullanılan gizli anahtar.
 - `MISUB_PUBLIC_URL`: Abonelik dönüştürme geri çağrı URL'lerini oluşturmak için kullanılan herkese açık site URL'si.
 - `MISUB_CALLBACK_URL`: Abonelik dönüştürme için geri çağrı taban URL'si. `MISUB_PUBLIC_URL` değerine göre önceliklidir.
+
+`/cron` gizli anahtarı bir ortam değişkeni **değildir**: Yönetici ayarlarındaki (Otomatik görev yapılandırması) Cron Secret alanında ayarlanır. Ayarlanana kadar `/cron` `500` döndürür.
 
 Gerçek belirteçleri, çerezleri, UUID/özel anahtarları, webhook gizli anahtarlarını, bot belirteçlerini, abonelik URL'lerini veya sağlayıcı alan adlarını asla commit etmeyin.
 
@@ -193,7 +194,7 @@ Ayrıntılar için [Operatör Zinciri Kılavuzu](docs/OPERATOR_CHAIN_GUIDE.md) b
 - Kullanıcı tarafından sağlanan betikler ana sayfa bağlamında çalıştırılmaz.
 - Harici kaynak yükleme ve iframe URL'leri oluşturucu politikasıyla kısıtlanır.
 - Abonelik getirme ve önizleme akışları SSRF odaklı koruma önlemleri içerir.
-- `ADMIN_PASSWORD`, `COOKIE_SECRET` ve `CRON_SECRET` için güçlü gizli anahtarlar kullanın.
+- `ADMIN_PASSWORD` ve `COOKIE_SECRET` için, ayrıca ayarlardaki Cron Secret için güçlü gizli anahtarlar kullanın.
 
 ## Belgeler
 

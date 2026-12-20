@@ -631,7 +631,8 @@ describe('security hardening', () => {
     it('redacts sensitive fields from exported settings and subscriptions', async () => {
         const env = {
             MISUB_KV: createKv({
-                misub_settings_v1: JSON.stringify({
+                // 真实的设置键：导出必须读到这里，而不是已废弃的 misub_settings_v1
+                worker_settings_v1: JSON.stringify({
                     mytoken: 'export-token-secret',
                     cronSecret: 'cron-secret-value',
                     BotToken: 'telegram-bot-token',

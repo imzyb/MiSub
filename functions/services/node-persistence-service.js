@@ -19,7 +19,8 @@ import { isSuspiciousNodeCountDrop } from './node-cache-service.js';
 import { applySubscriptionTransforms } from './subscription-node-transform.js';
 import { KV_KEY_SETTINGS } from '../modules/config.js';
 
-const DEFAULT_FETCH_TIMEOUT_MS = 18000;
+/** 单次快照拉取的超时（毫秒）；失败后最多再重试 1 次 */
+export const SNAPSHOT_FETCH_TIMEOUT_MS = 18000;
 const DEFAULT_REFRESH_LIMIT = 2;
 const LAZY_INIT_RETRY_BACKOFF_MS = 5 * 60 * 1000;
 
@@ -68,17 +69,20 @@ function hashString(value) {
 }
 
 export function buildNodeConfigFingerprint(sub = {}) {
-    return hashString(
-        JSON.stringify({
-            url: String(sub.url || '').trim(),
-            customUserAgent: String(sub.customUserAgent || '').trim(),
-            fetchProxy: String(sub.fetchProxy || '').trim(),
-            plusAsSpace: sub.plusAsSpace === true,
-            exclude: String(sub.exclude || '').trim(),
-            operators: Array.isArray(sub.operators) ? sub.operators : [],
-            nodeTransform: sub.nodeTransform || null,
-        })
-    );
+    const config = {
+        url: String(sub.url || '').trim(),
+        customUserAgent: String(sub.customUserAgent || '').trim(),
+        fetchProxy: String(sub.fetchProxy || '').trim(),
+        plusAsSpace: sub.plusAsSpace === true,
+        exclude: String(sub.exclude || '').trim(),
+        operators: Array.isArray(sub.operators) ? sub.operators : [],
+        nodeTransform: sub.nodeTransform || null,
+    };
+    // include 同样参与过滤，改了它快照必须失效。没有 include 时不加这个键，
+    // 保持原有结构：否则升级后存量快照的指纹全部对不上，会被整体重新拉取。
+    const include = typeof sub.include === 'string' ? sub.include.trim() : '';
+    if (include) config.include = include;
+    return hashString(JSON.stringify(config));
 }
 
 export function isNodePersistenceAvailable(env, settings = {}) {
@@ -128,7 +132,7 @@ async function fetchRawNodesForSubscription(sub = {}) {
         {
             headers: { 'User-Agent': userAgent },
             redirect: 'follow',
-            signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS),
+            signal: AbortSignal.timeout(SNAPSHOT_FETCH_TIMEOUT_MS),
         },
         { maxRetries: 1 }
     );
@@ -153,13 +157,19 @@ async function fetchRawNodesForSubscription(sub = {}) {
 const refreshLocks = new Map();
 
 async function withRefreshLock(subscriptionId, task) {
-    if (refreshLocks.has(subscriptionId)) return { skipped: true, reason: 'already-refreshing' };
-    refreshLocks.set(subscriptionId, true);
-    try {
-        return await task();
-    } finally {
-        refreshLocks.delete(subscriptionId);
-    }
+    // 同一订阅正在刷新时，后来者直接等这一次的结果：
+    // 立即返回「已跳过」会让调用方拿到没有 success 的结果，被当成刷新失败上报。
+    const inFlight = refreshLocks.get(subscriptionId);
+    if (inFlight) return inFlight;
+
+    const run = Promise.resolve()
+        .then(task)
+        .finally(() => {
+            // 只释放自己创建的锁
+            if (refreshLocks.get(subscriptionId) === run) refreshLocks.delete(subscriptionId);
+        });
+    refreshLocks.set(subscriptionId, run);
+    return run;
 }
 
 function parseSnapshotRow(row, sub) {
@@ -473,9 +483,36 @@ async function readSettingsForBackfill(env) {
     }
 }
 
-async function writeBackfillState(env, settings, state) {
+/**
+ * 严格读取最新设置：读失败时抛错。
+ * readSettingsForBackfill 把读失败也当成「没有设置」返回空对象，
+ * 据此整包写回会清空令牌、存储类型等全部设置。
+ */
+async function readLatestSettingsStrictly(env) {
     const storageAdapter = StorageFactory.createAdapter(env, await StorageFactory.getStorageType(env));
-    const nextSettings = { ...settings, nodePersistenceBackfill: state };
+    if (typeof storageAdapter.readSettingsStrictly !== 'function') {
+        // 适配器不支持严格读取时保持原有行为
+        return readSettingsForBackfill(env);
+    }
+    return (await storageAdapter.readSettingsStrictly()) || {};
+}
+
+async function writeBackfillState(env, state) {
+    // 写回前重读设置：一批回填要拉多个机场、可持续十几秒，
+    // 用批开始时的旧快照整包写回会把用户期间在页面上保存的设置覆盖掉。
+    // 读不到最新设置就不能写：这一批的进度留到下次触发再记。
+    let latestSettings;
+    try {
+        latestSettings = await readLatestSettingsStrictly(env);
+    } catch (readError) {
+        console.warn(
+            '[NodePersistence] 读取最新设置失败，跳过回填状态写回:',
+            readError?.message || readError
+        );
+        return null;
+    }
+    const storageAdapter = StorageFactory.createAdapter(env, await StorageFactory.getStorageType(env));
+    const nextSettings = { ...latestSettings, nodePersistenceBackfill: state };
     await storageAdapter.put(KV_KEY_SETTINGS, nextSettings);
     SettingsCache.clear();
     return nextSettings;
@@ -524,7 +561,7 @@ export async function startNodeBackfill(env, { requestUrl = '' } = {}) {
         startedAt: new Date().toISOString(),
         nextRunAt: null,
     };
-    await writeBackfillState(env, settings, state);
+    await writeBackfillState(env, state);
     return { started: true, total: targets.length, state, requestUrl };
 }
 
@@ -540,7 +577,7 @@ export async function runNextBackfillBatch(env, { requestUrl = '', state: provid
     const state = providedState || normalizeBackfillState(settings);
     if (!state || state.status !== 'running') return { ran: 0, done: true, reason: 'idle' };
     if (state.chain >= BACKFILL_MAX_CHAIN) {
-        await writeBackfillState(env, settings, { ...state, status: 'done' });
+        await writeBackfillState(env, { ...state, status: 'done' });
         return { ran: 0, done: true, reason: 'chain-limit' };
     }
 
@@ -571,7 +608,7 @@ export async function runNextBackfillBatch(env, { requestUrl = '', state: provid
         chain: state.chain + 1,
         nextRunAt: null,
     };
-    await writeBackfillState(env, settings, nextState);
+    await writeBackfillState(env, nextState);
 
     if (remaining.length > 0 && requestUrl) {
         // 必须 await：不 await 的 fetch 会随本次调用结束被取消，链路就断了。
@@ -580,7 +617,7 @@ export async function runNextBackfillBatch(env, { requestUrl = '', state: provid
             await triggerNextBackfillHop(requestUrl, state.token);
         } catch (error) {
             console.warn('[NodePersistence] backfill hop failed:', error?.message || error);
-            await writeBackfillState(env, settings, {
+            await writeBackfillState(env, {
                 ...nextState,
                 nextRunAt: new Date(Date.now() + BACKFILL_RETRY_DELAY_MS).toISOString(),
             });
@@ -639,7 +676,7 @@ export async function completeNodeBackfill(env) {
     const settings = await readSettingsForBackfill(env);
     const state = normalizeBackfillState(settings);
     if (!state || state.status !== 'running') return false;
-    await writeBackfillState(env, settings, {
+    await writeBackfillState(env, {
         ...state,
         status: 'done',
         pendingIds: [],

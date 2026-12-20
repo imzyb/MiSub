@@ -238,3 +238,155 @@ describe('Built-in Sing-box generator', () => {
         expect(geoipProvider.format).toBe('binary');
     });
 });
+
+// 常见节点类型必须映射成 sing-box 认识的字段：写错一个出站就可能让整份配置无法启动
+describe('Built-in Sing-box generator：常见节点类型的字段映射', () => {
+    const vmessUrl = (overrides) =>
+        `vmess://${btoa(
+            JSON.stringify({
+                v: '2',
+                ps: 'Vmess',
+                add: 'vm.example.com',
+                port: '443',
+                id: 'b831381d-6324-4d53-ad4f-8cda48b30811',
+                aid: '0',
+                net: 'tcp',
+                tls: 'tls',
+                sni: 'vm.example.com',
+                ...overrides,
+            })
+        )}`;
+    const outboundsByName = (lines) => {
+        const parsed = JSON.parse(generateBuiltinSingboxConfig(lines.join('\n')));
+        return (name) => parsed.outbounds.find((outbound) => outbound.tag.endsWith(name));
+    };
+
+    it('普通 vmess（TCP）不输出 transport：sing-box 没有 tcp 这个传输类型', () => {
+        const node = outboundsByName([vmessUrl({ ps: 'VmessTCP' })])('VmessTCP');
+
+        expect(node?.type).toBe('vmess');
+        expect(node).not.toHaveProperty('transport');
+        expect(node?.tls).toMatchObject({ enabled: true, server_name: 'vm.example.com' });
+    });
+
+    it('vmess websocket 保留 path 与 Host', () => {
+        const node = outboundsByName([
+            vmessUrl({ ps: 'VmessWS', net: 'ws', path: '/ws', host: 'cdn.example.com' }),
+        ])('VmessWS');
+
+        expect(node?.transport).toEqual({
+            type: 'ws',
+            path: '/ws',
+            headers: { Host: 'cdn.example.com' },
+        });
+    });
+
+    it('vless + tls（非 Reality）启用 TLS，没有 sni 时回退到服务器地址', () => {
+        const find = outboundsByName([
+            'vless://b831381d-6324-4d53-ad4f-8cda48b30811@vl.example.com:443?encryption=none&security=tls&sni=sni.example.com&type=tcp#VlessTLS',
+            'vless://b831381d-6324-4d53-ad4f-8cda48b30811@plain.example.com:443?encryption=none&security=tls&type=tcp#VlessTLSNoSni',
+        ]);
+
+        expect(find('VlessTLS')?.tls).toEqual({ enabled: true, server_name: 'sni.example.com' });
+        expect(find('VlessTLS')?.transport).toBeUndefined();
+        expect(find('VlessTLSNoSni')?.tls).toEqual({
+            enabled: true,
+            server_name: 'plain.example.com',
+        });
+    });
+
+    it('vless Reality 保留公钥与 short-id', () => {
+        const node = outboundsByName([
+            'vless://b831381d-6324-4d53-ad4f-8cda48b30811@vr.example.com:443?encryption=none&security=reality&sni=www.microsoft.com&fp=firefox&pbk=PUBKEY-abc&sid=abcd&type=tcp#VlessReality',
+        ])('VlessReality');
+
+        expect(node?.tls).toMatchObject({
+            enabled: true,
+            server_name: 'www.microsoft.com',
+            utls: { enabled: true, fingerprint: 'firefox' },
+            reality: { enabled: true, public_key: 'PUBKEY-abc', short_id: 'abcd' },
+        });
+    });
+
+    it('vless h2 传输映射为 sing-box 的 http', () => {
+        const node = outboundsByName([
+            'vless://b831381d-6324-4d53-ad4f-8cda48b30811@vh.example.com:443?encryption=none&security=tls&type=h2&path=%2Fh2#VlessH2',
+        ])('VlessH2');
+
+        expect(node?.transport).toMatchObject({ type: 'http', path: '/h2' });
+    });
+
+    it('sing-box 没有 snell 出站：丢弃而不是输出无法启动的类型', () => {
+        const parsed = JSON.parse(
+            generateBuiltinSingboxConfig(
+                [
+                    'snell://psk-secret@sn.example.com:8388?version=4#SnellNode',
+                    'trojan://password@1.2.3.4:443#KeepNode',
+                ].join('\n')
+            )
+        );
+
+        expect(parsed.outbounds.some((outbound) => outbound.type === 'snell')).toBe(false);
+        expect(parsed.outbounds.some((outbound) => outbound.tag.endsWith('KeepNode'))).toBe(true);
+    });
+
+    it('混合节点列表下所有出站字段都在 sing-box 的合法取值范围内', () => {
+        const parsed = JSON.parse(
+            generateBuiltinSingboxConfig(
+                [
+                    vmessUrl({ ps: 'Mix-Vmess' }),
+                    'vless://b831381d-6324-4d53-ad4f-8cda48b30811@vl.example.com:443?encryption=none&security=tls&type=tcp#Mix-Vless',
+                    'vless://b831381d-6324-4d53-ad4f-8cda48b30811@vr.example.com:443?encryption=none&security=reality&pbk=K&sid=s&sni=s.example.com#Mix-Reality',
+                    'vless://b831381d-6324-4d53-ad4f-8cda48b30811@vg.example.com:443?encryption=none&security=tls&type=grpc&serviceName=svc#Mix-Grpc',
+                    'trojan://password@1.2.3.4:443#Mix-Trojan',
+                    'ss://YWVzLTEyOC1nY206cGFzc3dvcmQ@1.2.3.6:8388#Mix-SS',
+                    'hysteria2://pass@1.2.3.7:443?sni=h.example.com#Mix-Hy2',
+                    'tuic://uuid:pass@1.2.3.8:443?sni=t.example.com#Mix-Tuic',
+                    'anytls://pass@1.2.3.9:443?sni=a.example.com#Mix-Anytls',
+                    'snell://psk@1.2.3.10:8388?version=4#Mix-Snell',
+                ].join('\n')
+            )
+        );
+        // 节点标签带地区前缀（如「🌍 Mix-Vmess」），按名称片段匹配
+        const nodeOutbounds = parsed.outbounds.filter((outbound) =>
+            /Mix-[A-Za-z0-9]+$/.test(outbound.tag)
+        );
+        const outboundTypes = new Set([
+            'direct',
+            'block',
+            'dns',
+            'selector',
+            'urltest',
+            'vless',
+            'vmess',
+            'trojan',
+            'shadowsocks',
+            'hysteria2',
+            'tuic',
+            'anytls',
+            'http',
+            'socks',
+            'wireguard',
+        ]);
+        const transportTypes = new Set(['http', 'ws', 'grpc', 'quic', 'httpupgrade']);
+
+        expect(nodeOutbounds.map((outbound) => outbound.tag.slice(outbound.tag.indexOf('Mix-'))).sort()).toEqual(
+            [
+                'Mix-Anytls',
+                'Mix-Grpc',
+                'Mix-Hy2',
+                'Mix-Reality',
+                'Mix-SS',
+                'Mix-Trojan',
+                'Mix-Tuic',
+                'Mix-Vless',
+                'Mix-Vmess',
+            ].sort()
+        );
+        for (const outbound of parsed.outbounds) {
+            expect(outboundTypes.has(outbound.type)).toBe(true);
+            if (outbound.transport) expect(transportTypes.has(outbound.transport.type)).toBe(true);
+            if (outbound.tls) expect(outbound.tls.enabled).toBe(true);
+        }
+    });
+});

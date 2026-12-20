@@ -1,4 +1,5 @@
 import { StorageFactory, STORAGE_TYPES } from '../storage-adapter.js';
+import { timingSafeEqualString } from '../modules/security-utils.js';
 
 const DEFAULT_EXTERNAL_NODES_TTL_SECONDS = 120;
 const DEFAULT_MAX_INLINE_URL_LENGTH = 6000;
@@ -79,17 +80,6 @@ async function hmacSha256Base64Url(data, secret) {
 async function sha256Hex(text) {
     const digest = await getCrypto().subtle.digest('SHA-256', new TextEncoder().encode(text));
     return bytesToHex(digest);
-}
-
-function timingSafeEqualString(a, b) {
-    const left = String(a || '');
-    const right = String(b || '');
-    if (left.length !== right.length) return false;
-    let diff = 0;
-    for (let i = 0; i < left.length; i += 1) {
-        diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
-    }
-    return diff === 0;
 }
 
 function getMemoryCache() {

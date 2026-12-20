@@ -57,6 +57,21 @@ export function redactUrl(value) {
     }
 }
 
+/**
+ * 常量时间比较，用于口令、令牌等机密的相等判断。
+ * 长度不同直接返回 false：机密的长度不属于需要保护的信息。
+ */
+export function timingSafeEqualString(a, b) {
+    const left = String(a ?? '');
+    const right = String(b ?? '');
+    if (left.length !== right.length) return false;
+    let diff = 0;
+    for (let i = 0; i < left.length; i += 1) {
+        diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
+    }
+    return diff === 0;
+}
+
 export function validatePublicFetchUrl(value) {
     let url;
     try {

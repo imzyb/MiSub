@@ -122,9 +122,18 @@ If schema initialization fails in the CLI, run the latest `schema.sql` manually 
 - `ADMIN_PASSWORD`: admin login password. If unset, the default password is `admin`.
 - `COOKIE_SECRET`: stable session signing secret.
 - `CORS_ORIGINS`: allowed browser origins for API requests.
-- `CRON_SECRET`: secret used by external cron triggers.
 - `MISUB_PUBLIC_URL`: public site URL used to generate subscription conversion callback URLs.
 - `MISUB_CALLBACK_URL`: callback base URL for subscription conversion. It takes precedence over `MISUB_PUBLIC_URL`.
+
+The `/cron` secret is **not** an environment variable: set it as the Cron Secret in the admin settings (自动任务配置). `/cron` answers `500` until it is set. It authenticates with `Authorization: Bearer <secret>` (preferred) or `?secret=<secret>`.
+
+Optional, rarely needed:
+
+- `CALLBACK_TOKEN_SECRET`: signing secret for the external-nodes callback. Falls back to `COOKIE_SECRET`.
+- `ENABLE_CRON`: set to `false` to have the Cron status and trigger endpoints report Cron as disabled.
+- `CRON_TYPE`: label reported by `/api/cron/status` (default `node-snapshot-refresh`).
+- `ENABLE_AUTH_DIAGNOSTICS`: set to `true` to enable the auth diagnostics endpoint.
+- `TELEGRAM_PUSH_BOT_TOKEN`, `TELEGRAM_PUSH_WEBHOOK_SECRET`, `TELEGRAM_PUSH_ALLOWED_USERS`: fallbacks used only when the Telegram push bot is not configured in settings.
 
 Never commit real tokens, cookies, UUID/private keys, webhook secrets, bot tokens, subscription URLs, or airport domains.
 
@@ -195,7 +204,7 @@ See [Operator Chain Guide](docs/OPERATOR_CHAIN_GUIDE.md) for details.
 - User-provided scripts are not executed in the main page context.
 - External resource loading and iframe URLs are restricted by renderer policy.
 - Subscription fetch and preview flows include SSRF-oriented safeguards.
-- Use strong secrets for `ADMIN_PASSWORD`, `COOKIE_SECRET`, and `CRON_SECRET`.
+- Use strong secrets for `ADMIN_PASSWORD`, `COOKIE_SECRET`, and the Cron Secret configured in settings.
 
 ## Documentation
 

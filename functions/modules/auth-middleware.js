@@ -13,6 +13,7 @@ import {
     readJsonWithLimit,
 } from './utils.js';
 import { StorageFactory } from '../storage-adapter.js';
+import { timingSafeEqualString } from './security-utils.js';
 
 function normalizeSecret(value) {
     return String(value ?? '')
@@ -341,7 +342,7 @@ export async function handleLogin(request, env) {
         const { password } = payload || {};
         const inputPassword = normalizeSecret(password);
         const currentPassword = normalizeSecret(await getAdminPassword(env));
-        const isPasswordMatched = inputPassword === currentPassword;
+        const isPasswordMatched = timingSafeEqualString(inputPassword, currentPassword);
 
         if (isPasswordMatched) {
             const secret = await getCookieSecret(env);

@@ -183,7 +183,6 @@ describe('notification-service IP geolocation fallback', () => {
         expect(telegramPayload.text).toContain('Amazon Data Services Japan');
         expect(telegramPayload.text).toContain('AS16509');
     });
-
     it('falls back to ip2location.io when earlier providers fail', async () => {
         const fetchMock = vi
             .fn()

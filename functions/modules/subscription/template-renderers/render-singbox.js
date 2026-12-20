@@ -3,7 +3,6 @@ import { normalizeUnifiedTemplateModel } from '../template-model.js';
 import { buildSingboxDnsConfig, DNS_PROXY_GROUP, SINGBOX_CN_RULE_SET } from '../safe-dns.js';
 import {
     getSingboxDnsRuleSet,
-    getSingboxRuleSetDownloadOptions,
     pinRemoteRuleUrl,
 } from '../builtin-rules-provider.js';
 import { SINGBOX_SNIFF_RULE } from '../sniffing-config.js';
@@ -113,7 +112,8 @@ function buildOutbound(proxy) {
         } else if (network === 'h2' || network === 'http') {
             const opts = proxy[`${network}-opts`] || proxy[`${network}Opts`];
             outbound.transport = {
-                type: network === 'h2' ? 'h2' : 'http',
+                // h2 是 Clash 的叫法，sing-box 里对应 http
+                type: 'http',
                 host: opts?.host ? (Array.isArray(opts.host) ? opts.host : [opts.host]) : [],
                 path: opts?.path || '/',
             };
@@ -161,6 +161,14 @@ function buildOutbound(proxy) {
                 type: 'httpupgrade',
                 path: httpupgradeOpts?.path || '/',
                 host: httpupgradeOpts?.host || '',
+            };
+        } else if (network === 'h2' || network === 'http') {
+            const opts = proxy[`${network}-opts`] || proxy[`${network}Opts`];
+            outbound.transport = {
+                // h2 是 Clash 的叫法，sing-box 里对应 http
+                type: 'http',
+                host: opts?.host ? (Array.isArray(opts.host) ? opts.host : [opts.host]) : [],
+                path: opts?.path || '/',
             };
         }
 
@@ -253,6 +261,22 @@ function buildOutbound(proxy) {
         };
     }
 
+    // anytls 在内置生成器里已支持，模板路径不认会在 sing-box 输出里静默丢节点
+    if (type === 'anytls') {
+        return {
+            tag,
+            type: 'anytls',
+            server,
+            server_port: serverPort,
+            password: proxy.password || '',
+            tls: {
+                enabled: true,
+                server_name: proxy.servername ?? proxy.sni ?? server,
+                insecure: proxy['skip-cert-verify'] === true || proxy.skipCertVerify === true,
+            },
+        };
+    }
+
     return null;
 }
 
@@ -260,38 +284,108 @@ function mapGroupType(type) {
     const normalized = String(type || '').toLowerCase();
     if (normalized === 'select') return 'selector';
     if (normalized === 'url-test') return 'urltest';
+    // fallback 语义最接近按可用性择优，与内置生成器的映射保持一致
+    if (normalized === 'fallback') return 'urltest';
     if (normalized === 'load-balance') return 'selector';
     return 'selector';
 }
 
-function buildGroupOutbounds(groups) {
-    return groups.map((group) => {
-        const mappedType = mapGroupType(group.type);
-        const rawMembers = Array.isArray(group.members) ? group.members.filter(Boolean) : [];
-        const outbound = {
-            tag: sanitizeTag(group.name),
-            type: mappedType,
-            outbounds: ['urltest'].includes(mappedType)
-                ? rawMembers.filter(
-                      (member) =>
-                          !['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS'].includes(
-                              String(member).toUpperCase()
-                          )
-                  )
-                : rawMembers,
-        };
+// urltest 组的成员只留节点和策略组：与 Clash / Surge 等渲染器一致，DIRECT / REJECT 不参与测速
+function keepsUrltestMember(member) {
+    return !['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS'].includes(String(member).toUpperCase());
+}
 
-        if (mappedType === 'urltest') {
-            outbound.url = group.options?.url || 'http://www.gstatic.com/generate_204';
-            outbound.interval = `${group.options?.interval || 300}s`;
+function buildGroupOutbound(group, members) {
+    const mappedType = mapGroupType(group.type);
+    const outbound = {
+        tag: sanitizeTag(group.name),
+        type: mappedType,
+        outbounds: members,
+    };
+
+    if (mappedType === 'urltest') {
+        outbound.url = group.options?.url || 'http://www.gstatic.com/generate_204';
+        outbound.interval = `${group.options?.interval || 300}s`;
+    } else {
+        // default 只属于 selector：urltest 带上它会因未知字段被 sing-box 拒绝
+        outbound.default = members[0];
+    }
+
+    return outbound;
+}
+
+// 拿不到任何可用成员时的兜底：DNS 出口与 AI 分组拒绝，其余直连，与内置生成器的 pruneProxyGroups 一致
+function fallbackMemberFor(group) {
+    const name = String(group.name || '');
+    return name.startsWith('🤖') || name === DNS_PROXY_GROUP ? 'REJECT' : 'DIRECT';
+}
+
+/**
+ * 渲染策略组，并保证没有悬空引用。
+ * 组一律保留、不剔除：引用它的规则和 DNS detour 才不会落空。解析后没有任何可用成员的组
+ * 用兜底成员顶替。
+ */
+function resolveGroupOutbounds(groups, proxyOutbounds) {
+    const fixedTags = new Set(['DIRECT', 'REJECT', ...proxyOutbounds.map((item) => item.tag)]);
+    const pending = groups.filter(
+        (group) => Array.isArray(group.members) && group.members.length > 0
+    );
+    const knownTags = new Set([...fixedTags, ...pending.map((group) => sanitizeTag(group.name))]);
+    const resolvedMembers = new Map(
+        pending.map((group) => {
+            const mappedType = mapGroupType(group.type);
+            const members = group.members
+                .filter(Boolean)
+                // 成员必须是真实存在的出站：悬空引用会让 sing-box 拒绝启动整份配置
+                .map((member) =>
+                    String(member).toUpperCase() === 'REJECT-DROP' ? 'REJECT' : member
+                )
+                .filter(
+                    (member) =>
+                        knownTags.has(member) &&
+                        (mappedType !== 'urltest' || keepsUrltestMember(member))
+                );
+            return [sanitizeTag(group.name), members];
+        })
+    );
+
+    // 自底向上找出最终能落到节点或内置出站的组：只互相引用的组不算，避免成环
+    const grounded = new Set();
+    let grew = true;
+    while (grew) {
+        grew = false;
+        for (const [tag, members] of resolvedMembers) {
+            if (grounded.has(tag)) continue;
+            if (members.some((member) => fixedTags.has(member) || grounded.has(member))) {
+                grounded.add(tag);
+                grew = true;
+            }
         }
+    }
 
-        if (outbound.outbounds.length > 0) {
-            outbound.default = outbound.outbounds[0];
-        }
-
-        return outbound;
+    return pending.map((group) => {
+        const tag = sanitizeTag(group.name);
+        return buildGroupOutbound(
+            group,
+            grounded.has(tag) ? resolvedMembers.get(tag) : [fallbackMemberFor(group)]
+        );
     });
+}
+
+/**
+ * 规则只能指向这份配置里真实存在的出站。模板里写了不存在的策略、或 sing-box 不支持的节点时，
+ * 丢弃这条规则：悬空引用会让 sing-box 拒绝整份配置。
+ */
+function resolveRuleOutbound(rule, knownOutbounds) {
+    if (typeof rule?.outbound !== 'string') return rule;
+    const outbound = rule.outbound.toUpperCase() === 'REJECT-DROP' ? 'REJECT' : rule.outbound;
+    if (!knownOutbounds.has(outbound)) {
+        console.warn(
+            `[Template Renderer][sing-box] 规则指向不存在的出站，已丢弃: ${rule.outbound}`
+        );
+        return null;
+    }
+    return outbound === rule.outbound ? rule : { ...rule, outbound };
 }
 
 function mapRuleToSingbox(rule) {
@@ -344,7 +438,10 @@ function detectRuleSetFormat(url) {
     return raw.endsWith('.srs') ? 'binary' : 'source';
 }
 
-function buildRuleSets(rules, { isChinaClient = false, singboxLegacy = false } = {}) {
+function buildRuleSets(
+    rules,
+    { isChinaClient = false, singboxLegacy = false, downloadDetour = DNS_PROXY_GROUP } = {}
+) {
     const remoteRuleSets = rules
         .filter(
             (rule) =>
@@ -356,7 +453,9 @@ function buildRuleSets(rules, { isChinaClient = false, singboxLegacy = false } =
             format: detectRuleSetFormat(rule.value),
             url: pinRemoteRuleUrl(rule.value, { isChinaClient }),
             update_interval: '24h',
-            ...getSingboxRuleSetDownloadOptions({ singboxLegacy }),
+            ...(singboxLegacy
+                ? { download_detour: downloadDetour }
+                : { http_client: { detour: downloadDetour } }),
         }));
 
     const implicitRuleSets = [];
@@ -382,7 +481,9 @@ function buildRuleSets(rules, { isChinaClient = false, singboxLegacy = false } =
                                   `https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-${value}.srs`
                               ),
                     update_interval: '24h',
-                    ...getSingboxRuleSetDownloadOptions({ singboxLegacy }),
+                    ...(singboxLegacy
+                        ? { download_detour: downloadDetour }
+                        : { http_client: { detour: downloadDetour } }),
                 });
             }
         }
@@ -403,26 +504,37 @@ export function renderSingboxFromTemplateModel(model, options = {}) {
             ? normalizedModel.proxies
             : urlsToClashProxies(proxyUrls);
     const proxyOutbounds = proxies.map(buildOutbound).filter(Boolean);
-    const groupOutbounds = buildGroupOutbounds(
-        normalizedModel.groups.filter((g) => Array.isArray(g.members) && g.members.length > 0)
-    );
+    const groupOutbounds = resolveGroupOutbounds(normalizedModel.groups, proxyOutbounds);
+    const knownOutbounds = new Set([
+        'DIRECT',
+        'REJECT',
+        ...proxyOutbounds.map((item) => item.tag),
+        ...groupOutbounds.map((item) => item.tag),
+    ]);
+    // DNS 出口组在模板里声明了却没有成员时不渲染，此时 DNS 与规则集改为直连
+    const detour = knownOutbounds.has(DNS_PROXY_GROUP) ? DNS_PROXY_GROUP : 'DIRECT';
     const ruleSetObjects = [
         getSingboxDnsRuleSet(options),
         ...buildRuleSets(normalizedModel.rules, {
             isChinaClient: options.isChinaClient,
+            downloadDetour: detour,
             singboxLegacy: options.singboxLegacy,
         }).filter((ruleSet) => ruleSet.tag !== SINGBOX_CN_RULE_SET),
     ];
     // 首条为域名嗅探：还原硬编码 IP 直连流量的真实域名后再进入模板分流规则
     const routeRules = [
         SINGBOX_SNIFF_RULE,
-        ...normalizedModel.rules.map(mapRuleToSingbox).filter(Boolean),
+        ...normalizedModel.rules
+            .map(mapRuleToSingbox)
+            .map((rule) => resolveRuleOutbound(rule, knownOutbounds))
+            .filter(Boolean),
     ];
+    // final 必须指向仍然存在的策略组
     const defaultOutbound =
-        normalizedModel.groups.find((group) => group.name !== DNS_PROXY_GROUP)?.name || 'DIRECT';
+        groupOutbounds.find((group) => group.tag !== DNS_PROXY_GROUP)?.tag || 'DIRECT';
     const dnsConfig = buildSingboxDnsConfig(normalizedModel.settings?.customDnsOverride, {
         mode: normalizedModel.settings?.dnsMode,
-        proxyGroup: DNS_PROXY_GROUP,
+        proxyGroup: detour,
     });
 
     const config = {
