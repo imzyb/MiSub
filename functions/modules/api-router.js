@@ -509,8 +509,8 @@ export async function handleApiRequest(request, env, context = null) {
         case '/logs':
             if (request.method === 'GET') {
                 const { LogService } = await import('../services/log-service.js');
-                const logs = await LogService.getLogs(env);
-                return createJsonResponse({ success: true, data: logs }, 200, {
+                const { logs, total, truncated } = await LogService.getLogsWithMeta(env);
+                return createJsonResponse({ success: true, data: logs, total, truncated }, 200, {
                     'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
                 });
             }

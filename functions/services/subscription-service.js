@@ -17,6 +17,7 @@ import {
 import { runOperatorChain } from '../utils/operator-runner.js';
 import { createTimeoutFetch } from '../modules/utils.js';
 import { assertPublicNetworkUrl } from '../modules/security-utils.js';
+import { getClientMeta } from '../utils/request-client-meta.js';
 import { isSuspiciousNodeCountDrop } from './node-cache-service.js';
 import {
     ensureSnapshotForOutput,
@@ -1076,20 +1077,9 @@ export async function generateCombinedNodeList(
                 clientIp = context.logMetadata.clientIp || clientIp;
                 geoInfo = context.logMetadata.geoInfo || geoInfo;
             } else if (context && context.request) {
-                const cf = context.request.cf;
-                clientIp =
-                    context.request.headers.get('CF-Connecting-IP') ||
-                    context.request.headers.get('X-Real-IP') ||
-                    context.request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
-                    'Unknown';
-                if (cf) {
-                    geoInfo = {
-                        country: cf.country,
-                        city: cf.city,
-                        isp: cf.asOrganization,
-                        asn: cf.asn,
-                    };
-                }
+                const meta = getClientMeta(context.request);
+                clientIp = meta.clientIp === 'N/A' ? 'Unknown' : meta.clientIp;
+                geoInfo = meta.geoInfo;
             }
 
             await LogService.addLog(context.env, {

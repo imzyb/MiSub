@@ -32,9 +32,10 @@ function populateCachedStats(context, cachedNodeCount, targetMisubsCount) {
     context.generationStats = {
         totalNodes: cachedNodeCount,
         sourceCount: targetMisubsCount,
-        successCount: cachedNodeCount,
+        successCount: 0,
         failCount: 0,
         duration: 0,
+        cached: true,
     };
 }
 

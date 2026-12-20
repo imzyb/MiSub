@@ -31,6 +31,8 @@ describe('resolveNodeListWithCache', () => {
         expect(result.cacheHeaders['X-Node-Count']).toBe('1');
         expect(refreshNodes).not.toHaveBeenCalled();
         expect(context.generationStats.totalNodes).toBe(1);
+        expect(context.generationStats.cached).toBe(true);
+        expect(context.generationStats.successCount).toBe(0);
     });
 
     it('refreshes synchronously when a fresh cache contains zero nodes', async () => {

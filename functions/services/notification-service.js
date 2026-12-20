@@ -143,7 +143,7 @@ const IP_GEOLOCATION_PROVIDERS = [
                 : {
                       country: data.country_name || data.country_code,
                       city: data.city_name,
-                      isp: data.as,
+                      isp: data.as || data.isp,
                       asn: data.asn ? `AS${String(data.asn).replace(/^AS/i, '')}` : undefined,
                   },
     },
@@ -156,6 +156,16 @@ function hasGeolocationValue(info) {
             (value) => value !== undefined && value !== null && String(value).trim() !== ''
         )
     );
+}
+
+function hasUsableGeolocation(info) {
+    if (!info || typeof info !== 'object') return false;
+    return ['country', 'city', 'isp', 'asn'].some((key) => {
+        const value = info[key];
+        if (value === undefined || value === null) return false;
+        const text = String(value).trim();
+        return Boolean(text) && text !== 'N/A' && text !== 'Unknown';
+    });
 }
 
 function mergeMissingGeolocationValues(current = {}, incoming = {}) {
@@ -184,6 +194,7 @@ async function fetchIpGeolocation(clientIp, settings = {}) {
                 : provider.requestInit || {};
             const response = await fetch(provider.buildUrl(clientIp), {
                 cf: { timeout: 3000 },
+                ...(provider.requestInit || {}),
                 ...providerInit,
             });
             if (!response.ok) continue;
@@ -249,16 +260,32 @@ export async function sendTgNotification(settings, message) {
  * @param {string} type - 通知类型 (支持 HTML)
  * @param {string} clientIp - 客户端IP
  * @param {string} additionalData - 额外数据 (支持 HTML)
+ * @param {Object|null} [geoOverride] - 已采集的 Cloudflare 地理信息，传入后不再请求外部 IP 库
  * @returns {Promise<boolean>} - 是否发送成功
  */
-export async function sendEnhancedTgNotification(settings, type, clientIp, additionalData = '') {
+export async function sendEnhancedTgNotification(
+    settings,
+    type,
+    clientIp,
+    additionalData = '',
+    geoOverride = null
+) {
     if (!settings.BotToken || !settings.ChatID) {
         return false;
     }
 
     let locationInfo = '';
 
-    const ipInfo = await fetchIpGeolocation(clientIp, settings);
+    const overrideInfo = hasUsableGeolocation(geoOverride)
+        ? {
+              country: geoOverride.country,
+              region: geoOverride.region,
+              city: geoOverride.city,
+              isp: geoOverride.isp,
+              asn: geoOverride.asn,
+          }
+        : null;
+    const ipInfo = overrideInfo || (await fetchIpGeolocation(clientIp, settings));
     if (ipInfo) {
         const asn = ipInfo.asn
             ? String(ipInfo.asn).startsWith('AS')

@@ -150,6 +150,39 @@ describe('notification-service IP geolocation fallback', () => {
         expect(telegramPayload.text).toContain('AS64500');
     });
 
+    it('uses Cloudflare geo override without external IP lookups', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const { sendEnhancedTgNotification } =
+            await import('../../functions/services/notification-service.js');
+        const sent = await sendEnhancedTgNotification(
+            { BotToken: 'bot-token', ChatID: 'chat-id' },
+            '<b>订阅被访问</b>',
+            '203.0.113.8',
+            '',
+            {
+                country: 'JP',
+                region: 'Tokyo',
+                city: 'Tokyo',
+                isp: 'Amazon Data Services Japan',
+                asn: 16509,
+            }
+        );
+
+        expect(sent).toBe(true);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock.mock.calls[0][0]).toBe(
+            'https://api.telegram.org/botbot-token/sendMessage'
+        );
+        const telegramPayload = JSON.parse(fetchMock.mock.calls[0][1].body);
+        expect(telegramPayload.text).toContain('JP');
+        expect(telegramPayload.text).toContain('Tokyo');
+        expect(telegramPayload.text).toContain('Amazon Data Services Japan');
+        expect(telegramPayload.text).toContain('AS16509');
+    });
     it('falls back to ip2location.io when earlier providers fail', async () => {
         const fetchMock = vi
             .fn()

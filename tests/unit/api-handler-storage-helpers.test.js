@@ -455,7 +455,7 @@ describe('api-handler storage helper usage', () => {
         expect(payload.data.misubs[0].nodeCacheCount).toBe(1);
     });
 
-    it('handleDataRequest supports D1 node persistence alongside protective cache metadata', async () => {
+    it('handleDataRequest prefers ready snapshot metadata over legacy protective cache', async () => {
         const { handleDataRequest } = await import('../../functions/modules/api-handler.js');
 
         settingsCacheGet.mockResolvedValue({ enableNodePersistence: true });
@@ -466,6 +466,7 @@ describe('api-handler storage helper usage', () => {
                     state: 'ready',
                     node_count: 42,
                     user_info_json: null,
+                    last_success_at: '2026-12-18T08:00:00.000Z',
                 },
             ]),
         });
@@ -495,7 +496,92 @@ describe('api-handler storage helper usage', () => {
 
         expect(response.status).toBe(200);
         expect(payload.misubs[0].nodeCount).toBe(42);
-        expect(payload.misubs[0].nodeCacheUpdatedAt).toBe('2026-11-24T06:20:05.000Z');
-        expect(payload.misubs[0].nodeCacheCount).toBe(1);
+        expect(payload.misubs[0].nodePersistenceState).toBe('ready');
+        expect(payload.misubs[0].nodeCacheUpdatedAt).toBe('2026-12-18T08:00:00.000Z');
+        expect(payload.misubs[0].nodeCacheCount).toBe(42);
+    });
+
+    it('handleDataRequest exposes snapshot cache time for persistence subs without legacy cache (issue #564)', async () => {
+        const { handleDataRequest } = await import('../../functions/modules/api-handler.js');
+
+        settingsCacheGet.mockResolvedValue({ enableNodePersistence: true });
+        createNodeStore.mockReturnValue({
+            listSnapshotsFor: vi.fn().mockResolvedValue([
+                {
+                    subscription_id: 'sub-snapshot-only',
+                    state: 'ready',
+                    node_count: 122,
+                    user_info_json: null,
+                    last_success_at: '2026-12-18T10:30:00.000Z',
+                },
+            ]),
+        });
+        getAllSubscriptions.mockResolvedValue([
+            {
+                id: 'sub-snapshot-only',
+                name: 'Snapshot Only Sub',
+                url: 'https://snapshot.example.com/sub',
+                enableNodeCache: true,
+            },
+        ]);
+        getAllProfiles.mockResolvedValue([]);
+        get.mockResolvedValue(null);
+
+        const response = await handleDataRequest({ MISUB_DB: {} });
+        const payload = await response.json();
+
+        expect(response.status).toBe(200);
+        expect(payload.misubs[0].nodeCount).toBe(122);
+        expect(payload.misubs[0].nodePersistenceState).toBe('ready');
+        expect(payload.misubs[0].nodeCacheUpdatedAt).toBe('2026-12-18T10:30:00.000Z');
+        expect(payload.misubs[0].nodeCacheCount).toBe(122);
+    });
+
+    it('handleMisubsSave decorates saved subscriptions with snapshot cache time in response', async () => {
+        const { handleMisubsSave } = await import('../../functions/modules/api-handler.js');
+
+        getAllSubscriptions.mockResolvedValue([]);
+        getAllProfiles.mockResolvedValue([]);
+        get.mockImplementation(async (key) => {
+            if (key === 'worker_settings_v1') {
+                return { enableNodePersistence: true, storageType: 'd1' };
+            }
+            return null;
+        });
+        put.mockResolvedValue(true);
+        createNodeStore.mockReturnValue({
+            listSnapshotsFor: vi.fn().mockResolvedValue([
+                {
+                    subscription_id: 'sub-saved-snap',
+                    state: 'ready',
+                    node_count: 9,
+                    user_info_json: null,
+                    last_success_at: '2026-12-18T11:00:00.000Z',
+                },
+            ]),
+        });
+
+        const request = {
+            async json() {
+                return {
+                    misubs: [
+                        {
+                            id: 'sub-saved-snap',
+                            name: 'Saved Snapshot Sub',
+                            url: 'https://saved.example.com/sub',
+                            enableNodeCache: true,
+                        },
+                    ],
+                    profiles: [],
+                };
+            },
+        };
+
+        const response = await handleMisubsSave(request, { MISUB_DB: {} });
+        const payload = await response.json();
+
+        expect(response.status).toBe(200);
+        expect(payload.data.misubs[0].nodeCacheUpdatedAt).toBe('2026-12-18T11:00:00.000Z');
+        expect(payload.data.misubs[0].nodeCacheCount).toBe(9);
     });
 });
