@@ -72,8 +72,11 @@
         customPageType.value === 'iframe-srcdoc' ? sanitizeHtml(props.content || '') : undefined
     );
     const safeIframeUrl = (value) => {
+        // 没有地址时不能回退到站点自身：那会让公开页在 iframe 里嵌套自己
+        const text = String(value || '').trim();
+        if (!text) return undefined;
         try {
-            const url = new URL(String(value || ''), window.location.origin);
+            const url = new URL(text, window.location.origin);
             return ['http:', 'https:'].includes(url.protocol) ? url.toString() : '';
         } catch {
             return '';

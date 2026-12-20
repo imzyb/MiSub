@@ -19,8 +19,13 @@ function ensureArray(value) {
  * 应用过滤规则（exclude / include，支持 --- 分隔与 keep: 前缀）
  */
 export function applyFilterRules(validNodes, sub) {
-    const ruleText = sub?.exclude;
-    if (!ruleText || ruleText.trim() === '') return validNodes;
+    const excludeText = typeof sub?.exclude === 'string' ? sub.exclude : '';
+    const includeText = typeof sub?.include === 'string' ? sub.include : '';
+    if (!excludeText.trim() && !includeText.trim()) return validNodes;
+
+    // include 与 exclude 共用同一套规则语法，区别只在「保留命中的」还是「去掉命中的」：
+    // include 文本接在分隔线之后，等价于写在 exclude 文本的 --- 段里。
+    const ruleText = includeText.trim() ? `${excludeText}\n---\n${includeText}` : excludeText;
 
     // 规则文本解析复用 node-cleaner 的实现（分隔符 / keep: 语义一致），避免三份重复逻辑
     const { includeRules: keepRules, excludeRules } = parseFilterRuleText(ruleText);

@@ -476,6 +476,36 @@ MATCH,节点选择
         expect(rendered).not.toContain('policy-path=');
     });
 
+    it('should render wireguard local addresses as string ip / ipv6 in clash output', () => {
+        // Clash/Mihomo 的 ip / ipv6 是字符串字段；数组会让整份配置校验失败
+        const nodeList =
+            'wireguard://privatekey@188.114.97.82:2408?publickey=peerpub&address=172.16.0.2%2C2606%3A4700%3A110%3A81cf%3Aafd6%3A7564%3Ae1f3%3A2827#WG-01';
+        const template = `
+[Proxy Group]
+节点选择 = select, WG-01, DIRECT
+
+[Rule]
+MATCH,节点选择
+        `;
+
+        const clash = yaml.load(
+            renderClashFromIniTemplate(template, { nodeList, targetFormat: 'clash' })
+        );
+        const clashWg = clash.proxies.find((proxy) => proxy.type === 'wireguard');
+        expect(clashWg.ip).toBe('172.16.0.2');
+        expect(clashWg.ipv6).toBe('2606:4700:110:81cf:afd6:7564:e1f3:2827');
+
+        // sing-box 的 local_address 是列表，多地址形状应保持不变
+        const singbox = JSON.parse(
+            renderSingboxFromIniTemplate(template, { nodeList, targetFormat: 'singbox' })
+        );
+        const singboxWg = singbox.outbounds.find((outbound) => outbound.type === 'wireguard');
+        expect(singboxWg.local_address).toEqual([
+            '172.16.0.2',
+            '2606:4700:110:81cf:afd6:7564:e1f3:2827',
+        ]);
+    });
+
     it('should render loon and quanx config sections from ACL4SSR custom template', () => {
         const builtinTemplate = getBuiltinTemplate('clash_acl4ssr_full');
         const nodeList = [

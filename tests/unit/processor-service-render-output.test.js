@@ -202,6 +202,45 @@ rules:
         expect(result.content).not.toContain('metadata:');
     });
 
+    it('renders wireguard local addresses as string ip / ipv6 in Clash YAML profile templates', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(
+                async () =>
+                    new Response(
+                        `
+mode: rule
+proxy-groups:
+  - name: 🚀 节点选择
+    type: select
+    include-all: true
+rules:
+  - MATCH,🚀 节点选择
+`,
+                        { status: 200 }
+                    )
+            )
+        );
+
+        const result = await ProcessorService.renderOutput({
+            targetFormat: 'clash',
+            combinedNodeList:
+                'wireguard://privatekey@188.114.97.82:2408?publickey=peerpub&address=172.16.0.2%2C2606%3A4700%3A110%3A81cf%3Aafd6%3A7564%3Ae1f3%3A2827#WG-01',
+            subName: 'WG',
+            config: { UpdateInterval: 86400 },
+            builtinOptions: { ruleLevel: 'std', enableUdp: true, skipCertVerify: false },
+            templateSource: { kind: 'remote', value: 'https://example.com/profile.yaml' },
+            managedConfigUrl: 'https://example.com/sub?clash',
+            storageAdapter,
+        });
+
+        expect(result.headers['X-MiSub-Template-Mode']).toBe('clash-yaml-profile');
+        // Clash/Mihomo 的 ip / ipv6 是字符串字段；数组会让整份配置校验失败
+        const wg = yaml.load(result.content).proxies.find((proxy) => proxy.type === 'wireguard');
+        expect(wg.ip).toBe('172.16.0.2');
+        expect(wg.ipv6).toBe('2606:4700:110:81cf:afd6:7564:e1f3:2827');
+    });
+
     it('materializes YAML chain declarations as node-level dialer-proxy for Meta output', async () => {
         vi.stubGlobal(
             'fetch',

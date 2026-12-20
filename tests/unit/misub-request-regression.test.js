@@ -677,8 +677,10 @@ describe('handleMisubRequest regression coverage', () => {
             });
             const text = await response.text();
 
-            expect(response.status).toBe(200);
-            expect(text.trim()).toBe('');
+            // 上游失败且没有可用缓存：返回 503 让客户端保留上一次的结果，
+            // 而不是用空内容的 200 让客户端把节点清空。
+            expect(response.status).toBe(503);
+            expect(text).not.toBe('');
             expect(response.headers.get('Subscription-Userinfo')).toBeNull();
             // 订阅组访问是只读链路：不再产生写回任务。
             expect(waitUntilPromises.length).toBe(0);

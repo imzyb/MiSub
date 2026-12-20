@@ -15,6 +15,28 @@ import { KV_KEY_GUESTBOOK, KV_KEY_SETTINGS, DEFAULT_SETTINGS } from '../config.j
 
 const GUESTBOOK_INDEX_KEY = `${KV_KEY_GUESTBOOK}_index`;
 const GUESTBOOK_ITEM_PREFIX = `${KV_KEY_GUESTBOOK}:item:`;
+const GUESTBOOK_TYPES = new Set(['general', 'feature', 'bug']);
+// 同一 IP 两次提交的最短间隔。Workers 各实例的内存互不共享，这是尽力而为的限速：
+// 拦得住单脚本连发，挡不住分布式刷量。
+const POST_COOLDOWN_MS = 15 * 1000;
+const MAX_COOLDOWN_ENTRIES = 5000;
+const lastPostAtByIp = new Map();
+
+function isWithinPostCooldown(clientIp, now = Date.now()) {
+    const lastPostAt = lastPostAtByIp.get(clientIp);
+    return lastPostAt !== undefined && now - lastPostAt < POST_COOLDOWN_MS;
+}
+
+function recordGuestbookPost(clientIp, now = Date.now()) {
+    if (lastPostAtByIp.size >= MAX_COOLDOWN_ENTRIES) {
+        lastPostAtByIp.forEach((postedAt, ip) => {
+            if (now - postedAt >= POST_COOLDOWN_MS) lastPostAtByIp.delete(ip);
+        });
+        // 清理后仍然装满，说明正在被刷：整体清空，宁可放过也不占内存
+        if (lastPostAtByIp.size >= MAX_COOLDOWN_ENTRIES) lastPostAtByIp.clear();
+    }
+    lastPostAtByIp.set(clientIp, now);
+}
 
 /**
  * 获取存储适配器实例
@@ -125,14 +147,25 @@ export async function handleGuestbookPost(request, env) {
         }
 
         const body = await readJsonWithLimit(request, JSON_BODY_LIMITS.small);
-        const { nickname, content, type } = body;
+        const { nickname, content, type } =
+            body !== null && typeof body === 'object' && !Array.isArray(body) ? body : {};
 
-        // 基础验证
-        if (!content || content.trim().length === 0) {
+        // 基础验证：字段类型不对按 400 处理，不能带着任意值进存储
+        if (
+            (nickname !== undefined && nickname !== null && typeof nickname !== 'string') ||
+            typeof content !== 'string'
+        ) {
+            return createErrorResponse('留言格式不正确', 400);
+        }
+        if (content.trim().length === 0) {
             return createErrorResponse('留言内容不能为空', 400);
         }
         if (content.length > 500) {
             return createErrorResponse('留言内容过长（最大500字）', 400);
+        }
+        const clientIp = request.headers.get('CF-Connecting-IP') || '';
+        if (clientIp && isWithinPostCooldown(clientIp)) {
+            return createErrorResponse('留言太频繁，请稍后再试', 429);
         }
 
         let finalNickname = nickname ? nickname.trim() : '匿名用户';
@@ -145,7 +178,7 @@ export async function handleGuestbookPost(request, env) {
             id: crypto.randomUUID(),
             nickname: finalNickname,
             content: content.trim(),
-            type: type || 'general', // general, feature, bug
+            type: GUESTBOOK_TYPES.has(type) ? type : 'general', // general, feature, bug
             createdAt: new Date().toISOString(),
             status: 'pending',
             isVisible: !guestbookConfig.requireAudit, // 如果不需要审核，则默认可见
@@ -155,6 +188,7 @@ export async function handleGuestbookPost(request, env) {
 
         // 保存
         await persistGuestbookMessage(storageAdapter, newMessage);
+        if (clientIp) recordGuestbookPost(clientIp);
 
         // 发送通知给管理员
         try {

@@ -34,6 +34,11 @@ function invalidateD1CollectionCache(database, table) {
     getD1CollectionCache(database).delete(table);
 }
 
+function isMissingTableError(error) {
+    // 表不存在说明 D1 还没初始化，属于合法的「空」；其他错误是真实的读失败
+    return Boolean(error?.message && String(error.message).includes('no such table'));
+}
+
 async function readCachedD1Collection(database, table, loader) {
     const cache = getD1CollectionCache(database);
     const now = Date.now();
@@ -306,8 +311,36 @@ class KVStorageAdapter {
         return Array.isArray(all) ? all : [];
     }
 
+    /**
+     * 严格读取集合：存储读失败时抛错，而不是当成空集合。
+     * 「读-改-写整个集合」的入口必须用它——KV 的集合是整包覆盖，
+     * 把读失败当成空集合，随后的整包写回会把其他数据全部清掉。
+     */
+    async readCollectionStrictly(key) {
+        const raw = await this.kv.get(key);
+        if (raw === null || raw === undefined) return [];
+        let parsed;
+        try {
+            parsed = JSON.parse(raw);
+        } catch {
+            parsed = raw;
+        }
+        return Array.isArray(parsed) ? parsed : [];
+    }
+
+    /**
+     * 严格读取设置：存储读失败时抛错。get 把读失败也当成「没有设置」返回 null，
+     * 调用方若据此把设置整包写回，会清空全部设置。
+     */
+    async readSettingsStrictly() {
+        const raw = await this.kv.get(DATA_KEYS.SETTINGS);
+        if (raw === null || raw === undefined) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : null;
+    }
+
     async updateSubscriptionById(id, updater) {
-        const all = (await this.get(DATA_KEYS.SUBSCRIPTIONS)) || [];
+        const all = await this.readCollectionStrictly(DATA_KEYS.SUBSCRIPTIONS);
         const index = all.findIndex((item) => item.id === id);
         if (index === -1) return null;
         const updated = updater({ ...all[index] });
@@ -317,7 +350,7 @@ class KVStorageAdapter {
     }
 
     async putSubscription(item) {
-        const all = await this.getAllSubscriptions();
+        const all = await this.readCollectionStrictly(DATA_KEYS.SUBSCRIPTIONS);
         const index = all.findIndex((entry) => entry.id === item.id);
         if (index === -1) {
             all.push(item);
@@ -329,14 +362,14 @@ class KVStorageAdapter {
     }
 
     async deleteSubscriptionById(id) {
-        const all = await this.getAllSubscriptions();
+        const all = await this.readCollectionStrictly(DATA_KEYS.SUBSCRIPTIONS);
         const filtered = all.filter((item) => item.id !== id);
         await this.put(DATA_KEYS.SUBSCRIPTIONS, filtered);
         return filtered.length !== all.length;
     }
 
     async putProfile(item) {
-        const all = await this.getAllProfiles();
+        const all = await this.readCollectionStrictly(DATA_KEYS.PROFILES);
         const index = all.findIndex((entry) => entry.id === item.id);
         if (index === -1) {
             all.push(item);
@@ -348,7 +381,7 @@ class KVStorageAdapter {
     }
 
     async deleteProfileById(id) {
-        const all = await this.getAllProfiles();
+        const all = await this.readCollectionStrictly(DATA_KEYS.PROFILES);
         const filtered = all.filter((item) => item.id !== id);
         await this.put(DATA_KEYS.PROFILES, filtered);
         return filtered.length !== all.length;
@@ -366,6 +399,15 @@ class KVStorageAdapter {
 
     async putAllProfiles(items) {
         return this.put(DATA_KEYS.PROFILES, items);
+    }
+
+    // KV 上集合本来就是整包覆盖，整体替换等价于普通写入
+    async replaceAllSubscriptions(items) {
+        return this.putAllSubscriptions(items);
+    }
+
+    async replaceAllProfiles(items) {
+        return this.putAllProfiles(items);
     }
 }
 
@@ -543,35 +585,83 @@ class D1StorageAdapter {
         }
     }
 
-    async getAllSubscriptions() {
-        return readCachedD1Collection(this.db, 'subscriptions', async () => {
-            try {
-                const results = await this.db.prepare('SELECT data FROM subscriptions').all();
-                if (!Array.isArray(results?.results)) return [];
+    /**
+     * 加载行级集合（subscriptions / profiles）。
+     * 只吞「表不存在」（D1 尚未初始化）；其他读失败上抛，
+     * 由调用方决定是宽松返回空集合，还是中止后续的写操作。
+     */
+    async _loadRowLevelCollection(table) {
+        const results = await this.db.prepare(`SELECT data FROM ${table}`).all();
+        if (!Array.isArray(results?.results)) return [];
 
-                const all = [];
-                results.results.forEach((row) => {
-                    const parsed = JSON.parse(row.data);
-                    if (Array.isArray(parsed)) {
-                        all.push(...parsed);
-                    } else if (parsed) {
-                        all.push(parsed);
-                    }
-                });
-
-                const deduped = new Map();
-                all.forEach((item) => {
-                    if (item?.id) deduped.set(item.id, item);
-                });
-                return Array.from(deduped.values()).sort(
-                    (a, b) => (a.sortIndex || 0) - (b.sortIndex || 0)
-                );
-            } catch (error) {
-                invalidateD1CollectionCache(this.db, 'subscriptions');
-                console.error('[D1] Failed to get all subscriptions:', error);
-                return [];
+        const all = [];
+        results.results.forEach((row) => {
+            const parsed = JSON.parse(row.data);
+            if (Array.isArray(parsed)) {
+                all.push(...parsed);
+            } else if (parsed) {
+                all.push(parsed);
             }
         });
+
+        const deduped = new Map();
+        all.forEach((item) => {
+            if (item?.id) deduped.set(item.id, item);
+        });
+        return Array.from(deduped.values()).sort((a, b) => (a.sortIndex || 0) - (b.sortIndex || 0));
+    }
+
+    /** 宽松读取：对调用方保持「读失败 = 空集合」，但读失败的结果不会被缓存 30 秒 */
+    async _readRowLevelCollection(table) {
+        try {
+            return await readCachedD1Collection(this.db, table, () =>
+                this._loadRowLevelCollection(table).catch((error) => {
+                    if (isMissingTableError(error)) return [];
+                    throw error;
+                })
+            );
+        } catch (error) {
+            console.error(`[D1] Failed to get all ${table}:`, error);
+            return [];
+        }
+    }
+
+    /**
+     * 严格读取集合：读失败时抛错。「读-改-写整个集合」的入口必须用它，
+     * 否则读失败后算出来的「只含改动项」的列表会被当成完整数据写回去。
+     */
+    async readCollectionStrictly(key) {
+        const table = key === DATA_KEYS.PROFILES ? 'profiles' : 'subscriptions';
+        return readCachedD1Collection(this.db, table, () =>
+            this._loadRowLevelCollection(table).catch((error) => {
+                if (isMissingTableError(error)) return [];
+                throw error;
+            })
+        );
+    }
+
+    /**
+     * 严格读取设置：读失败时抛错。只有「表不存在」（D1 尚未初始化）才算没有设置；
+     * get 把其他读失败也当成 null，据此整包写回会清空全部设置。
+     */
+    async readSettingsStrictly() {
+        try {
+            // 与 get / put 走同一套键映射：设置行以遗留的 'main' 为键存放，不是 KV 的键名
+            const { queryField, queryValue } = this._parseKey(DATA_KEYS.SETTINGS);
+            const result = await this.db
+                .prepare(`SELECT value as data FROM settings WHERE ${queryField} = ?`)
+                .bind(queryValue)
+                .first();
+            return result ? JSON.parse(result.data) : null;
+        } catch (error) {
+            if (isMissingTableError(error)) return null;
+            console.error('[D1] Failed to read settings:', error);
+            throw error;
+        }
+    }
+
+    async getAllSubscriptions() {
+        return this._readRowLevelCollection('subscriptions');
     }
 
     async getProfileById(id) {
@@ -601,34 +691,7 @@ class D1StorageAdapter {
     }
 
     async getAllProfiles() {
-        return readCachedD1Collection(this.db, 'profiles', async () => {
-            try {
-                const results = await this.db.prepare('SELECT data FROM profiles').all();
-                if (!Array.isArray(results?.results)) return [];
-
-                const all = [];
-                results.results.forEach((row) => {
-                    const parsed = JSON.parse(row.data);
-                    if (Array.isArray(parsed)) {
-                        all.push(...parsed);
-                    } else if (parsed) {
-                        all.push(parsed);
-                    }
-                });
-
-                const deduped = new Map();
-                all.forEach((item) => {
-                    if (item?.id) deduped.set(item.id, item);
-                });
-                return Array.from(deduped.values()).sort(
-                    (a, b) => (a.sortIndex || 0) - (b.sortIndex || 0)
-                );
-            } catch (error) {
-                invalidateD1CollectionCache(this.db, 'profiles');
-                console.error('[D1] Failed to get all profiles:', error);
-                return [];
-            }
-        });
+        return this._readRowLevelCollection('profiles');
     }
 
     async updateSubscriptionById(id, updater) {
@@ -743,6 +806,42 @@ class D1StorageAdapter {
     async putAllProfiles(items) {
         if (!Array.isArray(items)) return false;
         await Promise.all(items.map((item) => this.putProfile(item)));
+        return true;
+    }
+
+    /**
+     * 用给定列表整体替换订阅集合。
+     *
+     * putAllSubscriptions 在 D1 上只逐条 upsert：调用方先从列表里删掉条目再整包写回时，
+     * 被移除的行并不会被删除（KV 上是整包覆盖所以看不出问题）。
+     * 需要保证「集合恰好等于这个列表」的写入口都应走这里。
+     */
+    async replaceAllSubscriptions(items) {
+        const nextItems = Array.isArray(items) ? items : [];
+        const nextIds = new Set(nextItems.map((item) => item?.id).filter(Boolean));
+        const currentItems = await this.getAllSubscriptions();
+        await Promise.all([
+            ...nextItems.map((item) => this.putSubscription(item)),
+            ...currentItems
+                .filter((item) => item?.id && !nextIds.has(item.id))
+                .map((item) => this.deleteSubscriptionById(item.id)),
+        ]);
+        return true;
+    }
+
+    /**
+     * 同 replaceAllSubscriptions，作用于订阅组集合。
+     */
+    async replaceAllProfiles(items) {
+        const nextItems = Array.isArray(items) ? items : [];
+        const nextIds = new Set(nextItems.map((item) => item?.id).filter(Boolean));
+        const currentItems = await this.getAllProfiles();
+        await Promise.all([
+            ...nextItems.map((item) => this.putProfile(item)),
+            ...currentItems
+                .filter((item) => item?.id && !nextIds.has(item.id))
+                .map((item) => this.deleteProfileById(item.id)),
+        ]);
         return true;
     }
 
@@ -889,23 +988,32 @@ export class D1NodeStore {
         const useChunks = hasNodesArray && chunks.length > 1;
         const inlineJson = useChunks ? '[]' : chunks[0] || '[]';
 
-        const statements = [
-            this.db
-                .prepare('DELETE FROM subscription_node_snapshot_chunks WHERE subscription_id = ?')
-                .bind(subscriptionId),
-        ];
+        // 主行先写（带版本条件）；分片的删除与写入都以「主行确实是本次写入的版本」为准。
+        // 否则在预检与写库之间若有更新的快照落库，晚到的旧结果会删掉新快照的分片，
+        // 留下 chunk_count 悬空的损坏快照。batch 内语句顺序执行，条件能看到主行的最新值。
+        const wonVersionSql =
+            "COALESCE(?, '') >= COALESCE((SELECT last_attempt_at FROM subscription_node_snapshots WHERE subscription_id = ?), '')";
+        const statements = [];
         if (useChunks) {
             chunks.forEach((json, index) => {
                 statements.push(
                     this.db
                         .prepare(
-                            'INSERT INTO subscription_node_snapshot_chunks (subscription_id, chunk_index, nodes_json) VALUES (?, ?, ?)'
+                            `INSERT INTO subscription_node_snapshot_chunks (subscription_id, chunk_index, nodes_json)
+                             SELECT ?, ?, ? WHERE ${wonVersionSql}`
                         )
-                        .bind(subscriptionId, index, json)
+                        .bind(subscriptionId, index, json, attemptAt || '', subscriptionId)
                 );
             });
         }
-        statements.push(
+        statements.unshift(
+            this.db
+                .prepare(
+                    `DELETE FROM subscription_node_snapshot_chunks WHERE subscription_id = ? AND ${wonVersionSql}`
+                )
+                .bind(subscriptionId, attemptAt || '', subscriptionId)
+        );
+        statements.unshift(
             this.db
                 .prepare(
                     `INSERT INTO subscription_node_snapshots
@@ -1011,6 +1119,14 @@ class NoopStorageAdapter {
     }
     async getAllProfiles() {
         return [];
+    }
+    // 没有绑定任何存储：集合确实为空
+    async readCollectionStrictly() {
+        return [];
+    }
+    // 没有绑定任何存储：确实没有设置
+    async readSettingsStrictly() {
+        return null;
     }
 }
 

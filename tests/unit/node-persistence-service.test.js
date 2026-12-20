@@ -111,6 +111,15 @@ describe('D1 节点持久化服务（单行快照）', () => {
         const base = buildNodeConfigFingerprint(SUB);
         expect(buildNodeConfigFingerprint({ ...SUB })).toBe(base);
         expect(buildNodeConfigFingerprint({ ...SUB, exclude: 'HK' })).not.toBe(base);
+        // include 也参与过滤：改了它，已持久化的快照必须失效
+        expect(buildNodeConfigFingerprint({ ...SUB, include: 'HK' })).not.toBe(base);
+        expect(buildNodeConfigFingerprint({ ...SUB, include: 'JP' })).not.toBe(
+            buildNodeConfigFingerprint({ ...SUB, include: 'HK' })
+        );
+        // 没有 include 时指纹与加入该字段之前完全一致（gchuor 是改动前的取值）：
+        // 升级后存量快照不会被整体判为「配置已变」而全部重新拉取
+        expect(base).toBe('gchuor');
+        expect(buildNodeConfigFingerprint({ ...SUB, include: '' })).toBe('gchuor');
     });
 
     it('刷新成功后写入 ready 快照，订阅组可直接读取', async () => {

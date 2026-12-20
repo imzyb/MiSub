@@ -54,6 +54,41 @@ export function generateCacheKey(type, identifier) {
     return `${CACHE_CONFIG.KEY_PREFIX}${type}_${identifier}`;
 }
 
+// 64 位 FNV-1a 变体：两路不同初值的 32 位哈希拼在一起，碰撞概率可以忽略
+function hashCacheVariant(text) {
+    let high = 0x5bd1e995;
+    let low = 0x811c9dc5;
+    for (let index = 0; index < text.length; index += 1) {
+        const code = text.charCodeAt(index);
+        high = Math.imul(high ^ code, 0x01000193);
+        low = Math.imul(low ^ code, 0x01000193);
+    }
+    return ((BigInt(high >>> 0) << 32n) | BigInt(low >>> 0)).toString(36);
+}
+
+/**
+ * 生成带请求级参数的聚合缓存键。
+ *
+ * exclude / rename / emoji 等请求级参数会改变生成结果：带参数的请求必须使用独立的缓存键，
+ * 否则处理后的节点会被写进共享缓存，串到随后不带参数的请求上。
+ * 不带参数时与 generateCacheKey 完全一致，老缓存照常命中。
+ *
+ * @param {string} type - 缓存类型 ('profile' | 'token')
+ * @param {string} identifier - 标识符
+ * @param {{include?: string|null, exclude?: string|null, rename?: string|null, emoji?: string|null}} [params]
+ * @returns {string} 缓存键
+ */
+export function generateRequestVariantCacheKey(type, identifier, params = {}) {
+    const base = generateCacheKey(type, identifier);
+    const parts = [];
+    if (params.include) parts.push(`i:${params.include}`);
+    if (params.exclude) parts.push(`e:${params.exclude}`);
+    if (params.rename) parts.push(`r:${params.rename}`);
+    if (params.emoji) parts.push(`m:${params.emoji}`);
+    if (parts.length === 0) return base;
+    return `${base}_${hashCacheVariant(parts.join('|'))}`;
+}
+
 function isSubscriptionNodeCacheKey(key) {
     return (
         typeof key === 'string' &&

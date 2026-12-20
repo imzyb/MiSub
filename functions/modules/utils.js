@@ -513,33 +513,6 @@ export function log(level, message, data = null) {
 }
 
 /**
- * 获取回调令牌
- * @param {Object} env - Cloudflare环境对象
- * @returns {Promise<string>} 回调令牌
- */
-export async function getCallbackToken(env) {
-    const secret = env.COOKIE_SECRET || 'default-callback-secret';
-    const encoder = new TextEncoder();
-    const keyData = encoder.encode(secret);
-    const cryptoKey = await crypto.subtle.importKey(
-        'raw',
-        keyData,
-        { name: 'HMAC', hash: 'SHA-256' },
-        false,
-        ['sign']
-    );
-    const signature = await crypto.subtle.sign(
-        'HMAC',
-        cryptoKey,
-        encoder.encode('callback-static-data')
-    );
-    return Array.from(new Uint8Array(signature))
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('')
-        .slice(0, 16);
-}
-
-/**
  * 处理配置的向后兼容性，确保新的前缀配置结构存在
  * @param {Object} config - 原始配置对象
  * @returns {Object} - 处理后的配置对象
@@ -695,9 +668,27 @@ export async function readJsonWithLimit(request, limitBytes = JSON_BODY_LIMITS.n
  * @param {number} status - HTTP状态码 (默认500)
  * @returns {Response}
  */
+// 未显式给出错误码时按状态码归类：4xx 也标成 INTERNAL_ERROR 会误导排查与上报
+const ERROR_CODE_BY_STATUS = {
+    400: 'BAD_REQUEST',
+    401: 'UNAUTHORIZED',
+    403: 'FORBIDDEN',
+    404: 'NOT_FOUND',
+    405: 'METHOD_NOT_ALLOWED',
+    409: 'CONFLICT',
+    413: 'PAYLOAD_TOO_LARGE',
+    429: 'RATE_LIMITED',
+    500: 'INTERNAL_ERROR',
+    501: 'NOT_IMPLEMENTED',
+    502: 'BAD_GATEWAY',
+    503: 'SERVICE_UNAVAILABLE',
+    504: 'GATEWAY_TIMEOUT',
+};
+
 export function createErrorResponse(error, status = 500) {
     let message = 'Internal Server Error';
-    let code = 'INTERNAL_ERROR';
+    let code =
+        ERROR_CODE_BY_STATUS[status] || (status >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_FAILED');
     let details = null;
 
     if (error instanceof APIError) {

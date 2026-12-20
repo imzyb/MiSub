@@ -27,18 +27,16 @@ export async function clearProfileDownloadCounts(storageAdapter, scope = {}) {
         typeof storageAdapter.getAllProfiles === 'function'
             ? await storageAdapter.getAllProfiles()
             : (await storageAdapter.get(KV_KEY_PROFILES)) || [];
+    const list = Array.isArray(allProfiles) ? allProfiles : [];
 
     const targetId = String(scope?.profileId || '').trim();
-    const profiles = targetId
-        ? (Array.isArray(allProfiles) ? allProfiles : []).filter(
-              (profile) => profile?.id === targetId
-          )
-        : allProfiles;
+    const isTarget = (profile) => Boolean(profile?.id) && (!targetId || profile.id === targetId);
+    const targets = list.filter(isTarget);
 
-    if (!Array.isArray(profiles) || profiles.length === 0) return 0;
+    if (targets.length === 0) return 0;
 
     const deletions = [];
-    for (const profile of profiles) {
+    for (const profile of targets) {
         if (!profile?.id) continue;
         deletions.push(
             storageAdapter.delete(`${PROFILE_DOWNLOAD_COUNT_PREFIX}${profile.id}`)
@@ -52,23 +50,24 @@ export async function clearProfileDownloadCounts(storageAdapter, scope = {}) {
     }
     await Promise.allSettled(deletions);
 
+    // 快照必须写回完整列表：KV 的 putAllProfiles 是整包覆盖，
+    // 只写过滤出的目标项会把其余订阅组一起抹掉。
     let snapshotChanged = false;
-    for (const profile of profiles) {
-        if (Number(profile.downloadCount) !== 0) {
-            profile.downloadCount = 0;
-            snapshotChanged = true;
-        }
-    }
+    const nextProfiles = list.map((profile) => {
+        if (!isTarget(profile) || Number(profile.downloadCount) === 0) return profile;
+        snapshotChanged = true;
+        return { ...profile, downloadCount: 0 };
+    });
 
     if (snapshotChanged) {
         if (typeof storageAdapter.putAllProfiles === 'function') {
-            await storageAdapter.putAllProfiles(profiles);
+            await storageAdapter.putAllProfiles(nextProfiles);
         } else {
-            await storageAdapter.put(KV_KEY_PROFILES, profiles);
+            await storageAdapter.put(KV_KEY_PROFILES, nextProfiles);
         }
     }
 
-    return profiles.length;
+    return targets.length;
 }
 
 /** 用环境对象构建适配器后清空计数（可按 profileId 限定范围） */

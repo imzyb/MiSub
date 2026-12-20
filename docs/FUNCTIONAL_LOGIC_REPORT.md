@@ -260,7 +260,7 @@ updated_at
 | -------- | ---------------------------------------------------------------------------------------------------------------- |
 | 入口     | `GET/POST /cron?secret=…` 或 `Authorization: Bearer`；后台 `POST /api/cron/trigger`（需登录）                    |
 | 前置     | 必须 D1 + `enableNodePersistence`；否则 `{success:true, skipped:true, reason:'node_persistence_disabled'}` / 400 |
-| 刷新     | 全量刷新所有启用 HTTP 订阅（并发 6，15s 超时）                                                                   |
+| 刷新     | 全量刷新所有启用 HTTP 订阅（并发 6，单次 18s 超时、最多重试 1 次）                                               |
 | 开关尊重 | 跳过 `autoUpdate === false`                                                                                      |
 | 结果     | 成功后标记回填任务完成、触发到期/流量通知                                                                        |
 | 与间隔   | Cron 不受 `autoUpdateInterval` 限制（间隔 0 也能刷）                                                             |

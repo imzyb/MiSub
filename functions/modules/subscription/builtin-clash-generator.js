@@ -4,7 +4,7 @@
  * 支持 dialer-proxy、reality-opts 等特殊参数
  */
 
-import { urlsToClashProxies } from '../../utils/url-to-clash.js';
+import { normalizeWireGuardLocalAddresses, urlsToClashProxies } from '../../utils/url-to-clash.js';
 import { getUniqueName } from './name-utils.js';
 import { isMetaCore } from './user-agent-utils.js';
 import { DNS_PROXY_GROUP, resolveSafeDnsConfig } from './safe-dns.js';
@@ -72,14 +72,15 @@ function deduplicateNames(proxies) {
 }
 
 /**
- * 移除仅供内部分组使用、不能输出到 Clash/Mihomo 配置的字段。
+ * 移除仅供内部分组使用、不能输出到 Clash/Mihomo 配置的字段，
+ * 并把 WireGuard 本地地址收敛为内核要求的字符串形状。
  * @param {Object[]} proxies
  * @returns {Object[]}
  */
 function stripInternalProxyFields(proxies) {
     return proxies.map((proxy) => {
         const { metadata, ...publicProxy } = proxy;
-        return publicProxy;
+        return normalizeWireGuardLocalAddresses(publicProxy);
     });
 }
 

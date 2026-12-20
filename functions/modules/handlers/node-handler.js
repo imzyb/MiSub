@@ -16,10 +16,20 @@ import { getProcessedUserAgent } from '../../utils/format-utils.js';
 import { buildFetchProxyUrl } from '../../utils/fetch-proxy-utils.js';
 import { isSuspiciousNodeCountDrop } from '../../services/node-cache-service.js';
 import { filterAutoUpdateSubscriptions, isAutoUpdatePaused } from '../../utils/auto-update.js';
+import { assertPublicNetworkUrl } from '../security-utils.js';
 import {
     isNodePersistenceEnabled,
     refreshSubscriptionSnapshot,
 } from '../../services/node-persistence-service.js';
+
+// 单个订阅的出站抓取超时（毫秒）
+const SINGLE_SUBSCRIPTION_TIMEOUT_MS = 15000;
+
+// 与订阅输出链路共用同一道公网校验：本地 / 内网 / 元数据地址在发请求前拒绝。
+function assertSubscriptionFetchUrl(subUrl, requestUrl) {
+    assertPublicNetworkUrl(subUrl);
+    return assertPublicNetworkUrl(requestUrl).toString();
+}
 
 // 创建用于全局匹配的协议正则表达式
 const NODE_PROTOCOL_GLOBAL_REGEX = new RegExp(
@@ -170,16 +180,24 @@ export async function handleNodeCountRequest(request, env) {
         if (fetchProxy && typeof fetchProxy === 'string' && fetchProxy.trim()) {
             requestUrl = buildFetchProxyUrl(fetchProxy, subUrl, processedUserAgent);
         }
+        try {
+            requestUrl = assertSubscriptionFetchUrl(subUrl, requestUrl);
+        } catch (urlError) {
+            return createErrorResponse(urlError.message, 400);
+        }
 
         try {
             // 使用统一的User-Agent策略
             const fetchOptions = {
                 headers: { 'User-Agent': processedUserAgent },
                 redirect: 'follow',
+                // 没有超时信号时，不可达的地址会一直挂到平台层才返回
+                signal: AbortSignal.timeout(SINGLE_SUBSCRIPTION_TIMEOUT_MS),
             };
             const trafficFetchOptions = {
                 headers: { 'User-Agent': 'clash-verge/v2.4.3' },
                 redirect: 'follow',
+                signal: AbortSignal.timeout(SINGLE_SUBSCRIPTION_TIMEOUT_MS),
             };
 
             // cf 选项需传给 fetch() 而非 Request()：仅在用户显式启用跳过证书验证时传递
@@ -663,7 +681,9 @@ export async function handleBatchUpdateNodesRequest(request, env) {
         }
 
         // 单个订阅超时时间（毫秒）
-        const SINGLE_SUB_TIMEOUT = 15000;
+        const SINGLE_SUB_TIMEOUT = SINGLE_SUBSCRIPTION_TIMEOUT_MS;
+        // 证书校验只在用户显式开启时跳过，与单订阅刷新、订阅输出链路一致
+        const batchCfOptions = await resolveNodeCountFetchCfOptions(env);
 
         // 并行获取所有订阅的节点（带超时）
         const updatePromises = targetSubscriptions.map(async (subscription) => {
@@ -684,21 +704,26 @@ export async function handleBatchUpdateNodesRequest(request, env) {
                         effectiveUserAgent
                     );
                 }
+                requestUrl = assertSubscriptionFetchUrl(subscription.url, requestUrl);
 
-                // 使用 Promise.race 实现超时
-                const fetchPromise = fetch(
-                    new Request(requestUrl, {
-                        headers: { 'User-Agent': effectiveUserAgent },
-                        redirect: 'follow',
-                    }),
-                    { cf: { insecureSkipVerify: true } }
-                );
-
-                const timeoutPromise = new Promise((_, reject) =>
-                    setTimeout(() => reject(new Error('请求超时')), SINGLE_SUB_TIMEOUT)
-                );
-
-                const response = await Promise.race([fetchPromise, timeoutPromise]);
+                // 超时直接中止底层请求，而不是只让等待方先返回
+                let response;
+                try {
+                    response = await fetch(
+                        new Request(requestUrl, {
+                            headers: { 'User-Agent': effectiveUserAgent },
+                            redirect: 'follow',
+                            signal: AbortSignal.timeout(SINGLE_SUB_TIMEOUT),
+                        }),
+                        batchCfOptions
+                    );
+                } catch (fetchError) {
+                    const timedOut =
+                        fetchError?.name === 'TimeoutError' || fetchError?.name === 'AbortError';
+                    throw new Error(
+                        timedOut ? '请求超时' : fetchError?.message || String(fetchError)
+                    );
+                }
 
                 if (!response.ok) {
                     throw new Error(`HTTP ${response.status}: ${response.statusText}`);
@@ -807,10 +832,20 @@ export async function handleCleanNodesRequest(request, env) {
         if (profileId) {
             // 清理指定订阅组的节点
             const { handleSubscriptionNodesRequest } = await import('../subscription-handler.js');
-            const previewResult = await handleSubscriptionNodesRequest(request, env);
+            // 请求体上面已经读过，必须用解析结果重新构造一个 Request
+            const nodeRequest = new Request('https://nodes-clean.local', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(requestData),
+            });
+            const previewResponse = await handleSubscriptionNodesRequest(nodeRequest, env);
+            const previewResult = await previewResponse.json().catch(() => ({}));
 
-            if (!previewResult.success) {
-                return createErrorResponse(`获取订阅组节点失败: ${previewResult.error}`, 400);
+            if (!previewResponse.ok || !previewResult.success) {
+                return createErrorResponse(
+                    `获取订阅组节点失败: ${previewResult.error || `HTTP ${previewResponse.status}`}`,
+                    400
+                );
             }
 
             // 去重处理

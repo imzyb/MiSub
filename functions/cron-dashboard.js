@@ -176,10 +176,20 @@ function getCronDashboard(env) {
                       ? \`按配置跳过（已禁用自动更新）\`
                       : \`同步失败 - \${detail.error}\`;
 
-                logEntry.innerHTML = \`
-                    <div class="log-time">\${new Date().toLocaleString()}</div>
-                    <div><strong>\${detail.name}</strong>: \${statusText}</div>
-                \`;
+                // 订阅名与错误信息来自存储 / 上游：一律用纯文本节点写入，
+                // 拼进 innerHTML 会在已登录管理员的会话里执行任意脚本。
+                const timeEntry = document.createElement('div');
+                timeEntry.className = 'log-time';
+                timeEntry.textContent = new Date().toLocaleString();
+
+                const textEntry = document.createElement('div');
+                const nameEntry = document.createElement('strong');
+                nameEntry.textContent = detail.name;
+                textEntry.appendChild(nameEntry);
+                textEntry.appendChild(document.createTextNode(': ' + statusText));
+
+                logEntry.appendChild(timeEntry);
+                logEntry.appendChild(textEntry);
 
                 logsContainer.appendChild(logEntry);
             });

@@ -13,6 +13,7 @@
     import { useSubscriptionForms } from '../../../composables/useSubscriptionForms.js';
     import { useNodeForms } from '../../../composables/useNodeForms.js';
     import { useBulkImportLogic } from '../../../composables/useBulkImportLogic.js';
+    import { useAirportGroupActions } from '../../../composables/useAirportGroupActions.js';
     import { useBackupLogic } from '../../../composables/useBackupLogic.js';
     import { confirmAction } from '../../../composables/useConfirm.js';
     import { storeToRefs } from 'pinia';
@@ -147,6 +148,16 @@
         batchUpdateAllSubscriptions,
         reorderSubscriptions,
     } = useSubscriptions(markDirty);
+
+    // 订阅的机场分组动作；renameGroup 已被手动节点分组占用，这里起别名
+    const {
+        renameGroup: renameAirportGroup,
+        setGroupIdentity: setAirportGroupIdentity,
+        resetIdentity: resetAirportIdentity,
+    } = useAirportGroupActions({
+        subscriptions,
+        updateSubscription,
+    });
 
     const {
         manualNodes,
@@ -533,6 +544,10 @@
                     @reorder="reorderSubscriptions"
                     @qrcode="(id) => handleQRCode(id, 'subscription')"
                     @import="showBulkImportModal = true"
+                    @rename-group="renameAirportGroup"
+                    @assign-airport-group="setAirportGroupIdentity"
+                    @split-airport-group="setAirportGroupIdentity"
+                    @reset-group="resetAirportIdentity"
                 />
 
                 <!-- Manual Node Panel -->
