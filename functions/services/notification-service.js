@@ -279,15 +279,6 @@ export async function sendEnhancedTgNotification(
     const overrideInfo = hasUsableGeolocation(geoOverride)
         ? {
               country: geoOverride.country,
-              city: geoOverride.city,
-              isp: geoOverride.isp,
-              asn: geoOverride.asn,
-          }
-        : null;
-    const ipInfo = overrideInfo || (await fetchIpGeolocation(clientIp, settings));
-    const overrideInfo = hasUsableGeolocation(geoOverride)
-        ? {
-              country: geoOverride.country,
               region: geoOverride.region,
               city: geoOverride.city,
               isp: geoOverride.isp,
