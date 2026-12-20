@@ -45,10 +45,16 @@
             format: '?clash',
         },
         {
-            name: 'Sing-Box',
-            type: 'singbox',
+            name: t('copyLink.singboxNew'),
+            type: 'singbox-new',
             icon: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4',
             format: '?singbox',
+        },
+        {
+            name: t('copyLink.singboxLegacy'),
+            type: 'singbox-legacy',
+            icon: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4',
+            format: '?singbox&sbver=legacy',
         },
         { name: 'Surge', type: 'surge', icon: 'M13 10V3L4 14h7v7l9-11h-7z', format: '?surge' },
         { name: 'Loon', type: 'loon', icon: 'M12 19l9 2-9-18-9 18 9-2zm0 0v-8', format: '?loon' },
@@ -101,8 +107,11 @@
                 </p>
             </div>
             <div v-else class="space-y-3 mt-4">
-                <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">
+                <p class="text-sm text-gray-500 dark:text-gray-400">
                     {{ t('copyLink.formatHint') }}
+                </p>
+                <p class="text-xs leading-relaxed text-gray-500 dark:text-gray-400 mb-4">
+                    {{ t('copyLink.singboxVersionHint') }}
                 </p>
 
                 <div
@@ -140,7 +149,7 @@
                     </div>
 
                     <button
-                        class="px-3 py-1 text-sm font-medium text-primary-600 dark:text-primary-400 bg-primary-100 dark:bg-primary-900/30 rounded-lg opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                        class="px-3 py-1 text-sm font-medium text-primary-600 dark:text-primary-400 bg-primary-100 dark:bg-primary-900/30 rounded-lg hover-reveal transition-opacity"
                     >
                         {{ t('actions.copy') }}
                     </button>

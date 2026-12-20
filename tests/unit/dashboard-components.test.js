@@ -3,6 +3,7 @@ import { createPinia } from 'pinia';
 import { describe, expect, it } from 'vitest';
 import StatCards from '../../src/components/features/Dashboard/StatCards.vue';
 import RightPanel from '../../src/components/profiles/RightPanel.vue';
+import CopyButton from '../../src/components/ui/CopyButton.vue';
 import { createI18n } from '../../src/i18n/index.js';
 
 const routerLinkStub = {
@@ -74,22 +75,47 @@ describe('dashboard UI components', () => {
         expect(wrapper.find('input').element.value).toContain('/stable-token');
     });
 
-    it('generates a native sing-box link instead of a base64 link', async () => {
+    it('generates distinct new and legacy sing-box links for display, copy and QR code', async () => {
         const wrapper = mountRightPanel({
             config: { mytoken: 'stable-token', profileToken: 'share-token' },
             profiles: [{ id: 'p1', customId: 'daily', name: '日常使用' }],
         });
 
-        const singBoxButton = wrapper
-            .findAll('button')
-            .find((button) => button.text() === 'Sing-Box');
-        expect(singBoxButton).toBeTruthy();
-        await singBoxButton.trigger('click');
+        expect(wrapper.text()).toContain('通用链接默认按 sing-box 新版 1.14+ 生成');
 
-        expect(wrapper.find('input').element.value).toBe(
-            `${window.location.origin}/stable-token?singbox`
-        );
-        expect(wrapper.find('input').element.value).not.toContain('?base64');
+        const newButton = wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Sing-Box 新版 1.14+');
+        expect(newButton).toBeTruthy();
+        await newButton.trigger('click');
+
+        const newSubscriptionUrl = `${window.location.origin}/stable-token?singbox`;
+        const newLink = `sing-box://import-remote-profile?url=${encodeURIComponent(newSubscriptionUrl)}#${encodeURIComponent('MiSub (sing-box 1.14+)')}`;
+        expect(wrapper.find('input').element.value).toBe(newLink);
+        expect(wrapper.findComponent(CopyButton).props('value')).toBe(newLink);
+        await wrapper.find('button[aria-label="显示二维码"]').trigger('click');
+        expect(wrapper.emitted('qrcode')?.at(-1)).toEqual([
+            newLink,
+            '订阅链接 · Sing-Box 新版 1.14+',
+        ]);
+
+        await wrapper.find('select').setValue('daily');
+        const legacyButton = wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Sing-Box 旧版 1.12–1.13');
+        expect(legacyButton).toBeTruthy();
+        await legacyButton.trigger('click');
+
+        const legacySubscriptionUrl = `${window.location.origin}/share-token/daily?singbox&sbver=legacy`;
+        const legacyLink = `sing-box://import-remote-profile?url=${encodeURIComponent(legacySubscriptionUrl)}#${encodeURIComponent('日常使用 (sing-box 1.12–1.13)')}`;
+        expect(wrapper.find('input').element.value).toBe(legacyLink);
+        expect(wrapper.findComponent(CopyButton).props('value')).toBe(legacyLink);
+        await wrapper.find('button[aria-label="显示二维码"]').trigger('click');
+        expect(wrapper.emitted('qrcode')?.at(-1)).toEqual([
+            legacyLink,
+            '订阅链接 · Sing-Box 旧版 1.12–1.13',
+        ]);
+        expect(legacyLink).not.toContain('?base64');
     });
 
     it('does not generate copyable subscription links for invalid token characters', () => {
@@ -140,6 +166,8 @@ describe('dashboard UI components', () => {
         expect(rightPanel.text()).toContain('Set fixed main token');
         expect(rightPanel.text()).toContain('Create a profile');
         expect(rightPanel.text()).toContain('Universal');
+        expect(rightPanel.text()).toContain('Sing-Box 1.14+');
+        expect(rightPanel.text()).toContain('Sing-Box 1.12–1.13');
         expect(rightPanel.text()).not.toContain('生成订阅链接');
         expect(rightPanel.text()).not.toContain('dashboard.');
     });

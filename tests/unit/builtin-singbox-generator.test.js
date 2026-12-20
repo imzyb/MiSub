@@ -186,6 +186,35 @@ describe('Built-in Sing-box generator', () => {
         expect(tuicNode?.udp_relay_mode).toBeUndefined();
     });
 
+    it('uses http_client for sing-box 1.14+ and download_detour only for legacy 1.12–1.13', () => {
+        const nodeList = 'trojan://password@1.2.3.4:443#TestNode';
+        const modern = JSON.parse(generateBuiltinSingboxConfig(nodeList));
+        const legacy = JSON.parse(generateBuiltinSingboxConfig(nodeList, { singboxLegacy: true }));
+
+        expect(modern.route.rule_set.length).toBeGreaterThan(1);
+        expect(
+            modern.route.rule_set.every(
+                (ruleSet) =>
+                    ruleSet.http_client?.detour === '🌐 DNS 出口' &&
+                    !Object.hasOwn(ruleSet, 'download_detour')
+            )
+        ).toBe(true);
+        expect(legacy.route.rule_set).toHaveLength(modern.route.rule_set.length);
+        expect(
+            legacy.route.rule_set.every(
+                (ruleSet) =>
+                    ruleSet.download_detour === '🌐 DNS 出口' &&
+                    !Object.hasOwn(ruleSet, 'http_client')
+            )
+        ).toBe(true);
+        // DNS 的 geosite-cn 规则集也必须随版本切换，不能残留 http_client。
+        expect(legacy.route.rule_set.find((ruleSet) => ruleSet.tag === 'geosite-cn')).toMatchObject(
+            {
+                download_detour: '🌐 DNS 出口',
+            }
+        );
+    });
+
     it('should use rule_set for geoip instead of deprecated geoip field (sing-box 1.12+)', () => {
         const result = generateBuiltinSingboxConfig('trojan://password@1.2.3.4:443#TestNode');
         const parsed = JSON.parse(result);

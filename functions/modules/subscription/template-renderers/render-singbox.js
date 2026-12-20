@@ -1,7 +1,10 @@
 import { urlsToClashProxies } from '../../../utils/url-to-clash.js';
 import { normalizeUnifiedTemplateModel } from '../template-model.js';
 import { buildSingboxDnsConfig, DNS_PROXY_GROUP, SINGBOX_CN_RULE_SET } from '../safe-dns.js';
-import { getSingboxDnsRuleSet, pinRemoteRuleUrl } from '../builtin-rules-provider.js';
+import {
+    getSingboxDnsRuleSet,
+    pinRemoteRuleUrl,
+} from '../builtin-rules-provider.js';
 import { SINGBOX_SNIFF_RULE } from '../sniffing-config.js';
 
 function sanitizeTag(value) {
@@ -435,7 +438,10 @@ function detectRuleSetFormat(url) {
     return raw.endsWith('.srs') ? 'binary' : 'source';
 }
 
-function buildRuleSets(rules, { isChinaClient = false, downloadDetour = DNS_PROXY_GROUP } = {}) {
+function buildRuleSets(
+    rules,
+    { isChinaClient = false, singboxLegacy = false, downloadDetour = DNS_PROXY_GROUP } = {}
+) {
     const remoteRuleSets = rules
         .filter(
             (rule) =>
@@ -447,7 +453,9 @@ function buildRuleSets(rules, { isChinaClient = false, downloadDetour = DNS_PROX
             format: detectRuleSetFormat(rule.value),
             url: pinRemoteRuleUrl(rule.value, { isChinaClient }),
             update_interval: '24h',
-            download_detour: downloadDetour,
+            ...(singboxLegacy
+                ? { download_detour: downloadDetour }
+                : { http_client: { detour: downloadDetour } }),
         }));
 
     const implicitRuleSets = [];
@@ -473,7 +481,9 @@ function buildRuleSets(rules, { isChinaClient = false, downloadDetour = DNS_PROX
                                   `https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-${value}.srs`
                               ),
                     update_interval: '24h',
-                    download_detour: downloadDetour,
+                    ...(singboxLegacy
+                        ? { download_detour: downloadDetour }
+                        : { http_client: { detour: downloadDetour } }),
                 });
             }
         }
@@ -504,10 +514,11 @@ export function renderSingboxFromTemplateModel(model, options = {}) {
     // DNS 出口组在模板里声明了却没有成员时不渲染，此时 DNS 与规则集改为直连
     const detour = knownOutbounds.has(DNS_PROXY_GROUP) ? DNS_PROXY_GROUP : 'DIRECT';
     const ruleSetObjects = [
-        getSingboxDnsRuleSet(),
+        getSingboxDnsRuleSet(options),
         ...buildRuleSets(normalizedModel.rules, {
             isChinaClient: options.isChinaClient,
             downloadDetour: detour,
+            singboxLegacy: options.singboxLegacy,
         }).filter((ruleSet) => ruleSet.tag !== SINGBOX_CN_RULE_SET),
     ];
     // 首条为域名嗅探：还原硬编码 IP 直连流量的真实域名后再进入模板分流规则

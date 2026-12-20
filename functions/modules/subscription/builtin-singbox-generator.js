@@ -41,7 +41,14 @@ function parsePort(port) {
 
 // sing-box 的传输类型只有 http / ws / grpc / quic / httpupgrade，TCP（默认）不输出 transport。
 // 写成 type: 'tcp' 或 'h2' 会让 sing-box 在启动时拒绝整份配置。
-const SINGBOX_TRANSPORT_TYPES = new Set(['http', 'ws', 'grpc', 'quic', 'httpupgrade']);
+const SINGBOX_TRANSPORT_TYPES = new Set([
+    'http',
+    'ws',
+    'grpc',
+    'quic',
+    'httpupgrade',
+    'xhttp',
+]);
 
 /**
  * 按 Clash 的 network 字段填充 sing-box 的 transport。
@@ -72,6 +79,16 @@ function buildV2RayTransport(outbound, proxy) {
                 ? httpOpts.host
                 : [httpOpts.host];
         }
+    }
+    if (transportType === 'xhttp') {
+        const xhttpOpts = proxy['xhttp-opts'] || proxy.xhttpOpts;
+        if (xhttpOpts?.path) outbound.transport.path = xhttpOpts.path;
+        if (xhttpOpts?.host) {
+            outbound.transport.host = Array.isArray(xhttpOpts.host)
+                ? xhttpOpts.host
+                : [xhttpOpts.host];
+        }
+        if (xhttpOpts?.mode) outbound.transport.mode = xhttpOpts.mode;
     }
     return true;
 }
@@ -374,9 +391,21 @@ export function generateBuiltinSingboxConfig(nodeList, options = {}) {
     // 提取远程 Rule Set 定义 (Sing-Box 格式)
     const ruleSetsMap = getRemoteProviderDefinitions('singbox', rawRules, options);
     const ruleSets = [
-        getSingboxDnsRuleSet(),
+        getSingboxDnsRuleSet(options),
         ...Object.values(ruleSetsMap).filter((ruleSet) => ruleSet.tag !== SINGBOX_CN_RULE_SET),
     ];
+
+    const dnsConfig = buildSingboxDnsConfig(options.customDnsOverride || '', {
+        mode: options.dnsMode,
+        proxyGroup: DNS_PROXY_GROUP,
+    });
+
+    // 国内 DNS 服务器 IP 直连（DNS 本身不再 detour 到 DIRECT，见 safe-dns.js），
+    // 保证国内域名解析走直连、不经过代理。
+    const domesticDnsIps = (dnsConfig.servers || [])
+        .filter((s) => String(s.tag || '').startsWith('dns-cn-'))
+        .map((s) => s.server)
+        .filter(Boolean);
 
     // 转换路由规则：将中间对象映射为 Sing-Box 语法
     // （首条为域名嗅探；国内域名直连由规则集内的 RULE-SET,CN_DOMAIN/DOMAIN-SUFFIX,cn
@@ -387,17 +416,15 @@ export function generateBuiltinSingboxConfig(nodeList, options = {}) {
             ip_cidr: ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'],
             outbound: 'DIRECT',
         },
+        ...(domesticDnsIps.length
+            ? [{ ip_cidr: domesticDnsIps.map((ip) => `${ip}/32`), outbound: 'DIRECT' }]
+            : []),
         { domain_suffix: ['localhost'], outbound: 'DIRECT' },
         ...rawRules.map((r) => {
             if (r.type === 'rule_set') return { rule_set: [r.tag], outbound: r.outbound };
             return r; // 已经是 Sing-Box 格式的普通规则
         }),
     ];
-
-    const dnsConfig = buildSingboxDnsConfig(options.customDnsOverride || '', {
-        mode: options.dnsMode,
-        proxyGroup: DNS_PROXY_GROUP,
-    });
 
     const config = {
         log: { level: 'info' },
