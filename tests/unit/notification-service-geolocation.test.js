@@ -270,4 +270,84 @@ describe('notification-service IP geolocation fallback', () => {
             headers: expect.objectContaining({ Authorization: 'Bearer test-ip2l-key' }),
         });
     });
+
+    it('falls back to internetdata.io when earlier providers fail', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(
+                new Response(
+                    JSON.stringify({
+                        ip: '8.8.8.8',
+                        location: { country: 'US', country_name: 'United States' },
+                        asn: { asn: 15169, name: 'Google LLC', domain: 'google.com' },
+                    }),
+                    { status: 200, headers: { 'Content-Type': 'application/json' } }
+                )
+            )
+            .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const { sendEnhancedTgNotification } =
+            await import('../../functions/services/notification-service.js');
+        const sent = await sendEnhancedTgNotification(
+            { BotToken: 'bot-token', ChatID: 'chat-id' },
+            '<b>订阅被访问</b>',
+            '8.8.8.8'
+        );
+
+        expect(sent).toBe(true);
+        expect(fetchMock.mock.calls[5][0]).toBe('https://api.internetdata.io/8.8.8.8');
+        expect(fetchMock.mock.calls[5][1].headers).toBeUndefined();
+        const telegramPayload = JSON.parse(fetchMock.mock.calls[6][1].body);
+        expect(telegramPayload.text).toContain('United States');
+        expect(telegramPayload.text).toContain('Google LLC');
+        expect(telegramPayload.text).toContain('AS15169');
+    });
+
+    it('sends Authorization Bearer header to internetdata.io when InternetDataApiKey is set', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(new Response('', { status: 503 }))
+            .mockResolvedValueOnce(
+                new Response(
+                    JSON.stringify({
+                        ip: '8.8.8.8',
+                        location: {
+                            country: 'US',
+                            country_name: 'United States',
+                            city: 'Mountain View',
+                        },
+                        asn: { asn: 15169, name: 'Google LLC' },
+                    }),
+                    { status: 200, headers: { 'Content-Type': 'application/json' } }
+                )
+            )
+            .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const { sendEnhancedTgNotification } =
+            await import('../../functions/services/notification-service.js');
+        const sent = await sendEnhancedTgNotification(
+            { BotToken: 'bot-token', ChatID: 'chat-id', InternetDataApiKey: 'test-id-key' },
+            '<b>订阅被访问</b>',
+            '8.8.8.8'
+        );
+
+        expect(sent).toBe(true);
+        expect(fetchMock.mock.calls[5][0]).toBe('https://api.internetdata.io/8.8.8.8');
+        expect(fetchMock.mock.calls[5][1]).toMatchObject({
+            headers: expect.objectContaining({ Authorization: 'Bearer test-id-key' }),
+        });
+        const telegramPayload = JSON.parse(fetchMock.mock.calls[6][1].body);
+        expect(telegramPayload.text).toContain('Mountain View');
+    });
 });
