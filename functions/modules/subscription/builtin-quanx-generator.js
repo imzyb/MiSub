@@ -82,7 +82,7 @@ function buildQxLine(proxy) {
         const plugin = proxy.plugin || '';
         const opts = proxy['plugin-opts'] || proxy.pluginOpts || {};
 
-        if (plugin === 'obfs-local' || proxy.obfs) {
+        if ((plugin === 'obfs-local' || plugin === 'obfs') && (opts.mode || proxy.obfs)) {
             extraParts.push(`obfs=${proxy.obfs || opts.mode}`);
             if (proxy['obfs-host'] || opts.host)
                 extraParts.push(`obfs-host=${proxy['obfs-host'] || opts.host}`);

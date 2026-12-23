@@ -30,7 +30,7 @@ function buildProxyLine(proxy) {
         ];
         const plugin = proxy.plugin || '';
         const opts = proxy['plugin-opts'] || proxy.pluginOpts || {};
-        if (plugin === 'obfs-local' || proxy.obfs) {
+        if ((plugin === 'obfs-local' || plugin === 'obfs') && (opts.mode || proxy.obfs)) {
             const obfsMode = opts.mode || proxy.obfs;
             if (obfsMode) extras.push(`obfs=${obfsMode}`);
             const obfsHost = opts.host || proxy['obfs-host'];

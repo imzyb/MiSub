@@ -741,7 +741,9 @@ function parseSsUrl(url) {
                 ) {
                     proxy.tls = true;
                 }
-                if (pluginDetails.opts.host) {
+                // v2ray-plugin 的 host 是 WebSocket Host，可映射为 SNI；
+                // obfs 的 obfs-host 只是混淆域名，与 TLS/SNI 无关，不能写进 sni。
+                if (pluginDetails.opts.host && pluginDetails.name !== 'obfs') {
                     proxy.sni = pluginDetails.opts.host;
                     proxy.servername = pluginDetails.opts.host;
                 }

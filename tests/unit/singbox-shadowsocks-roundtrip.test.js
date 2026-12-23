@@ -100,6 +100,36 @@ describe('Sing-box Shadowsocks 参数保留', () => {
         expect(selector.default).toBe('SS 测试');
     });
 
+    it('obfs 混淆不写入 sni/servername，且 Loon/QuanX/Surge 输出保留混淆参数', async () => {
+        const proxy = urlToClashProxy(importOutbound(source));
+        expect(proxy.plugin).toBe('obfs');
+        expect(proxy.sni).toBeUndefined();
+        expect(proxy.servername).toBeUndefined();
+
+        const url = importOutbound(source);
+        const { generateBuiltinLoonConfig } = await import(
+            '../../functions/modules/subscription/builtin-loon-generator.js'
+        );
+        const { generateBuiltinQuanxConfig } = await import(
+            '../../functions/modules/subscription/builtin-quanx-generator.js'
+        );
+        const { generateBuiltinSurgeConfig } = await import(
+            '../../functions/modules/subscription/builtin-surge-generator.js'
+        );
+
+        const loon = generateBuiltinLoonConfig(url, { addFlagEmoji: false });
+        expect(loon).toContain('obfs-name=tls');
+        expect(loon).toContain('obfs-host=cdn.example.com');
+
+        const quanx = generateBuiltinQuanxConfig(url, { addFlagEmoji: false });
+        expect(quanx).toContain('obfs=tls');
+        expect(quanx).toContain('obfs-host=cdn.example.com');
+
+        const surge = generateBuiltinSurgeConfig(url, { addFlagEmoji: false });
+        expect(surge).toContain('obfs=tls');
+        expect(surge).toContain('obfs-host=cdn.example.com');
+    });
+
     it('普通 SS 出站不会新增插件或 UDP-over-TCP 参数', () => {
         const { plugin, plugin_opts, udp_over_tcp, ...plain } = source;
         const url = new URL(importOutbound(plain));

@@ -92,7 +92,7 @@ function clashProxyToSurgeResult(proxy) {
         const plugin = proxy.plugin || '';
         const opts = proxy['plugin-opts'] || proxy.pluginOpts || {};
 
-        if (plugin === 'obfs-local' || opts.mode === 'http' || opts.mode === 'tls' || proxy.obfs) {
+        if (plugin === 'obfs-local' || plugin === 'obfs' || opts.mode === 'http' || opts.mode === 'tls' || proxy.obfs) {
             const obfsMode = opts.mode || proxy.obfs;
             if (obfsMode) parts.push(`obfs=${obfsMode}`);
             const obfsHost = opts.host || proxy['obfs-host'];
