@@ -147,6 +147,27 @@ const IP_GEOLOCATION_PROVIDERS = [
                       asn: data.asn ? `AS${String(data.asn).replace(/^AS/i, '')}` : undefined,
                   },
     },
+    {
+        name: 'internetdata.io',
+        buildUrl: (ip) => `https://api.internetdata.io/${encodeURIComponent(ip)}`,
+        buildRequestInit: (settings) => {
+            const apiKey = String(
+                settings?.InternetDataApiKey || settings?.internetdataApiKey || ''
+            ).trim();
+            return apiKey ? { headers: { Authorization: `Bearer ${apiKey}` } } : {};
+        },
+        parse: (data) =>
+            data?.location?.country
+                ? {
+                      country: data.location.country_name || data.location.country,
+                      city: data.location.city,
+                      isp: data.asn?.name,
+                      asn: data.asn?.asn
+                          ? `AS${String(data.asn.asn).replace(/^AS/i, '')}`
+                          : undefined,
+                  }
+                : null,
+    },
 ];
 
 function hasGeolocationValue(info) {
