@@ -310,6 +310,12 @@ function parseVlessUrl(url) {
         if (params.get('flow')) {
             proxy.flow = params.get('flow');
         }
+        
+        // VLESS Encryption（mlkem768x1955...）
+        const encryption = params.get('encryption');
+        if (encryption && encryption !== 'none') {
+            proxy.encryption = encryption;
+        }
 
         // ALPN
         if (params.get('alpn')) {
