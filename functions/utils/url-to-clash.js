@@ -311,7 +311,7 @@ function parseVlessUrl(url) {
             proxy.flow = params.get('flow');
         }
         
-        // VLESS Encryption（mlkem768x1955...）
+        // VLESS Encryption（mlkem768x25519plus）
         const encryption = params.get('encryption');
         if (encryption && encryption !== 'none') {
             proxy.encryption = encryption;
