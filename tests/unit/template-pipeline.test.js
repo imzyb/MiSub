@@ -452,7 +452,13 @@ MATCH,节点选择
             proxies: [
                 { name: 'US-01', type: 'trojan', server: '1.2.3.4', port: 443, password: 'test' },
                 { name: 'JP-01', type: 'trojan', server: '1.2.3.5', port: 443, password: 'test' },
-                { name: 'FREE-US-01', type: 'trojan', server: '1.2.3.6', port: 443, password: 'test' },
+                {
+                    name: 'FREE-US-01',
+                    type: 'trojan',
+                    server: '1.2.3.6',
+                    port: 443,
+                    password: 'test',
+                },
             ],
             targetFormat: 'surge',
             ruleLevel: 'none',
@@ -554,7 +560,7 @@ MATCH,节点选择
             `filter_remote, https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/${PINNED_RULE_REVISIONS.ACL4SSR}/Clash/Ruleset/OpenAi.list, tag=🤖 AI 服务, force-policy=🤖 AI 服务, update-interval=86400, enabled=true`
         );
         expect(quanxRendered).toContain('static=🚀 节点选择');
-        expect(surgeRendered).not.toContain('SG-01 = vless');
+        expect(surgeRendered).toContain('🇸🇬 SG-01 = vless, 1.2.3.7, 443, username=uuid-9999');
         expect(surgeRendered).toContain('WG-01 = wireguard');
         expect(surgeRendered).toContain(
             `RULE-SET,https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/${PINNED_RULE_REVISIONS.ACL4SSR}/Clash/Ruleset/OpenAi.list,🤖 AI 服务`
@@ -638,7 +644,7 @@ custom_proxy_group=TestGroup`,
         );
     });
 
-    it('should skip vless nodes when rendering Surge configs', () => {
+    it('should render vless nodes in Surge configs', () => {
         const surgeRendered = renderSurgeFromIniTemplate(
             `
 [Proxy]
@@ -650,9 +656,11 @@ custom_proxy_group=TestGroup`,
             }
         );
 
-        expect(surgeRendered).not.toContain('SG-01 = vless');
-        expect(surgeRendered).not.toContain('grpc-service-name=edge');
-        expect(surgeRendered).not.toContain('reality=true');
+        expect(surgeRendered).toContain('🇸🇬 SG-01 = vless, 1.2.3.7, 443, username=uuid-9999');
+        expect(surgeRendered).toContain('reality-public-key=testpublickey');
+        expect(surgeRendered).toContain('reality-short-id=abcd');
+        expect(surgeRendered).toContain('grpc=true');
+        expect(surgeRendered).toContain('grpc-service-name=edge');
     });
 
     it('should render QuanX DNS using syntax accepted by Quantumult X', () => {
@@ -827,9 +835,9 @@ custom_proxy_group=TestGroup`;
             )
         ).toBe(true);
         // 国内直连规则源使用 ACL4SSR ChinaDomain（请求方地理决定 gh-proxy/raw 链路）
-        expect(
-            providerUrls.some((url) => String(url).includes('/Clash/ChinaDomain.list'))
-        ).toBe(true);
+        expect(providerUrls.some((url) => String(url).includes('/Clash/ChinaDomain.list'))).toBe(
+            true
+        );
         expect(
             Object.values(providers).some(
                 (provider) =>
@@ -1110,7 +1118,9 @@ custom_proxy_group=🤖 AI 服务\`select\`[]🚀 节点选择\`[]DIRECT
         const mainlandUrls = Object.values(mainland['rule-providers'] || {}).map((p) => p.url);
         expect(
             mainlandUrls.filter((url) =>
-                String(url).startsWith('https://gh-proxy.org/https://raw.githubusercontent.com/ACL4SSR/')
+                String(url).startsWith(
+                    'https://gh-proxy.org/https://raw.githubusercontent.com/ACL4SSR/'
+                )
             ).length
         ).toBe(mainlandUrls.length);
 
@@ -1133,5 +1143,24 @@ custom_proxy_group=🤖 AI 服务\`select\`[]🚀 节点选择\`[]DIRECT
         );
     });
 
+    it('preserves VLESS Encryption in Surge and Loon template renderers', () => {
+        const encryption =
+            'mlkem768x25519plus.native.0rtt.100-111-1111.75-0-111.50-0-3333.ptjHQxBQxTJ9MWr2cd5qWIflBSACHOevTauCQwa_71U';
+        const nodeList = `vless://00000000-0000-4000-8000-000000000000@example.invalid:443?encryption=${encryption}&security=tls&type=ws&host=edge.example.invalid&path=%2Fws#VLESS-ENC`;
+        const template = `
+[Proxy]
+custom_proxy_group=TestGroup`;
 
+        const surge = renderSurgeFromIniTemplate(template, { nodeList, targetFormat: 'surge' });
+        expect(surge).toContain('VLESS-ENC = vless, example.invalid, 443');
+        expect(surge).toContain(`encryption=${encryption}`);
+
+        const loon = renderLoonFromIniTemplate(template, { nodeList, targetFormat: 'loon' });
+        expect(loon).toContain('encryption-mode=native');
+        expect(loon).toContain('encryption-rtt=0rtt');
+        expect(loon).not.toContain('encryption-padding=');
+        expect(loon).toContain(
+            'encryption-public-keys=ptjHQxBQxTJ9MWr2cd5qWIflBSACHOevTauCQwa_71U'
+        );
+    });
 });

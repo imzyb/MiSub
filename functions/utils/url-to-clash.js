@@ -148,6 +148,10 @@ function parseVlessUrl(url) {
             uuid,
         };
 
+        if (params.has('encryption')) {
+            proxy.encryption = params.get('encryption');
+        }
+
         // 网络类型
         const network = params.get('type') || 'tcp';
         if (network !== 'tcp') {
