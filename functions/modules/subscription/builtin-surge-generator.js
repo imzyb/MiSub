@@ -69,7 +69,7 @@ function surgeQuote(value) {
  *   - proxyLine: Surge [Proxy] 行
  *   - wireguardSection: WireGuard 独立 section（仅 WireGuard 协议有）
  */
-function clashProxyToSurgeResult(proxy) {
+export function clashProxyToSurgeResult(proxy) {
     if (!proxy || !proxy.server || !proxy.port) return null;
 
     const name = sanitizeNodeName(proxy.name);

@@ -1,4 +1,5 @@
 import { urlsToClashProxies } from '../../../utils/url-to-clash.js';
+import { clashProxyToSurgeResult } from '../builtin-surge-generator.js';
 import { normalizeUnifiedTemplateModel } from '../template-model.js';
 import { pinRemoteRuleUrl } from '../builtin-rules-provider.js';
 
@@ -79,7 +80,9 @@ function buildProxyLine(proxy) {
             extras.push('skip-cert-verify=true');
         return `${name} = vmess, ${server}, ${port}, ${extras.join(', ')}`;
     }
-    if (type === 'vless') return null;
+    if (type === 'vless') {
+        return clashProxyToSurgeResult(proxy)?.proxyLine || null;
+    }
     if (type === 'hysteria2' || type === 'hy2') {
         const extras = [`password=${proxy.password || ''}`];
         const sni = proxy.servername ?? proxy.sni;

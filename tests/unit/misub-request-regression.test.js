@@ -1066,11 +1066,13 @@ describe('handleMisubRequest regression coverage', () => {
             profiles,
         });
         createAdapter.mockReturnValue(adapter);
+        const vlessNode =
+            'vless://uuid@example.com:443?encryption=mlkem768x25519plus.native.0rtt.100-111-1111.75-0-111.50-0-3333.ptjHQxBQxTJ9MWr2cd5qWIflBSACHOevTauCQwa_71U&security=tls#VLESS-ENC';
         vi.stubGlobal(
             'fetch',
             vi.fn(
                 async () =>
-                    new Response('trojan://pass@example.com:443#US-Main', {
+                    new Response(['trojan://pass@example.com:443#US-Main', vlessNode].join('\n'), {
                         status: 200,
                         headers: {
                             'Subscription-Userinfo':
@@ -1103,6 +1105,10 @@ describe('handleMisubRequest regression coverage', () => {
                 'attachment; filename="zhangsan"; filename*=utf-8\'\'zhangsan'
             );
             expect(decoded).toContain('trojan://pass@example.com:443#');
+            const decodedVless = decoded.split('\n').find((line) => line.startsWith('vless://'));
+            expect(new URL(decodedVless).searchParams.get('encryption')).toBe(
+                new URL(vlessNode).searchParams.get('encryption')
+            );
         } finally {
             logSpy.mockRestore();
         }

@@ -12,6 +12,7 @@
 
 import { urlToClashProxy, urlsToClashProxies } from '../../utils/url-to-clash.js';
 import { getUniqueName } from './name-utils.js';
+import { getLoonVlessEncryptionParams } from './vless-encryption.js';
 import {
     POLICY_GROUPS,
     getBuiltinRules,
@@ -139,6 +140,7 @@ function clashProxyToLoonResult(proxy) {
         if (proxy.flow) {
             parts.push(`flow=${loonQuote(proxy.flow)}`);
         }
+        parts.push(...getLoonVlessEncryptionParams(proxy.encryption));
 
         if (proxy.network) {
             parts.push(`transport=${proxy.network}`);

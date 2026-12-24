@@ -1,5 +1,6 @@
 import { urlsToClashProxies } from '../../../utils/url-to-clash.js';
 import { normalizeUnifiedTemplateModel } from '../template-model.js';
+import { getLoonVlessEncryptionParams } from '../vless-encryption.js';
 
 function buildProxyLine(proxy) {
     const type = String(proxy.type || '').toLowerCase();
@@ -76,6 +77,7 @@ function buildProxyLine(proxy) {
                 extras.push(`grpc-service-name=${grpcOpts['grpc-service-name']}`);
         }
         if (proxy.flow) extras.push(`flow=${proxy.flow}`);
+        extras.push(...getLoonVlessEncryptionParams(proxy.encryption));
         if (proxy.tls || sni !== undefined) extras.push('over-tls=true');
         const realityOpts = proxy['reality-opts'] || proxy.realityOpts;
         if (realityOpts) {
