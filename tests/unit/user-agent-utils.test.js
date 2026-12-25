@@ -58,6 +58,29 @@ describe('User-Agent Utils', () => {
             expect(determineTargetFormat('Other/1.0', params2)).toBe('clash');
         });
 
+        it.each([
+            [' CLASH ', 'clash'],
+            [' SingBox ', 'singbox'],
+            [' SING-BOX ', 'singbox'],
+            [' SURGE ', 'surge&ver=5'],
+            [' LOON ', 'loon'],
+            [' BASE64 ', 'base64'],
+            [' QUANX ', 'quanx'],
+            [' EGERN ', 'egern'],
+            [' NODES ', 'nodes'],
+        ])('should normalize an explicit target value %s', (target, expected) => {
+            const params = new URLSearchParams({ target, ver: '5' });
+            expect(determineTargetFormat('Shadowrocket/2.0', params)).toBe(expected);
+        });
+
+        it('should ignore an empty explicit target after trimming', () => {
+            const params = new URLSearchParams({ target: '   ' });
+            expect(determineTargetFormat('Clash.Meta/1.0', params)).toBe('clash');
+
+            const explicitFormatParams = new URLSearchParams({ target: '   ', loon: '1' });
+            expect(determineTargetFormat('Clash.Meta/1.0', explicitFormatParams)).toBe('loon');
+        });
+
         it('should normalize v2ray/trojan params to base64', () => {
             const params = new URLSearchParams('?v2ray=true');
             expect(determineTargetFormat('Any', params)).toBe('base64');

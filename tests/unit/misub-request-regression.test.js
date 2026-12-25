@@ -50,6 +50,80 @@ describe('handleMisubRequest regression coverage', () => {
         vi.restoreAllMocks();
     });
 
+    it('keys profile aggregate caches by immutable internal profile id', async () => {
+        const subscriptions = [
+            {
+                id: 'sub-b',
+                name: 'Profile B subscription',
+                url: 'https://profile-b.example/sub',
+                enabled: true,
+            },
+        ];
+        const profiles = [
+            {
+                id: 'profile-b',
+                customId: 'reused',
+                linkId: 'profile-b-link',
+                name: 'Profile B',
+                enabled: true,
+                subscriptions: ['sub-b'],
+                manualNodes: [],
+            },
+        ];
+        const adapter = createStorageAdapter({
+            settings: {
+                mytoken: 'stable-token',
+                profileToken: 'profiles',
+                enableFlagEmoji: false,
+                enableTrafficNode: false,
+            },
+            subscriptions,
+            profiles,
+        });
+        adapter.store.set('node_cache_profile_reused', {
+            nodes: 'trojan://old-pass@profile-a.example:443#Profile-A',
+            timestamp: Date.now(),
+            nodeCount: 1,
+            sources: ['Profile A subscription'],
+            flags: { trafficNodes: false },
+        });
+        createAdapter.mockReturnValue(adapter);
+        const fetchMock = vi.fn(
+            async () =>
+                new Response('trojan://new-pass@profile-b.example:443#Profile-B', {
+                    status: 200,
+                })
+        );
+        vi.stubGlobal('fetch', fetchMock);
+
+        const logSpy = silenceExpectedRequestLogs();
+        try {
+            const { handleMisubRequest } =
+                await import('../../functions/modules/subscription/main-handler.js');
+            const response = await handleMisubRequest({
+                request: new Request('https://misub.example/profiles/reused?target=nodes', {
+                    headers: { 'User-Agent': 'ClashMeta' },
+                }),
+                env: {},
+                waitUntil: vi.fn(),
+            });
+            const text = await response.text();
+
+            expect(response.status).toBe(200);
+            expect(text).toContain('profile-b.example');
+            expect(text).not.toContain('profile-a.example');
+            expect(fetchMock).toHaveBeenCalledOnce();
+            expect(adapter.store.get('node_cache_profile_profile-b')).toEqual(
+                expect.objectContaining({
+                    nodes: expect.stringContaining('profile-b.example'),
+                    nodeCount: 1,
+                })
+            );
+        } finally {
+            logSpy.mockRestore();
+        }
+    });
+
     it('uses the real storage adapter for per-subscription protective node cache', async () => {
         const subscriptions = [
             {
@@ -300,6 +374,97 @@ describe('handleMisubRequest regression coverage', () => {
         }
     );
 
+    it('treats a whitespace-only target as automatic format selection for Hiddify', async () => {
+        const subscriptions = [
+            {
+                id: 'sub-a',
+                name: 'Airport A',
+                url: 'https://airport.example/sub',
+                enabled: true,
+            },
+        ];
+        const adapter = createStorageAdapter({
+            settings: {
+                mytoken: 'stable-token',
+                enableFlagEmoji: false,
+                enableTrafficNode: false,
+                subconverter: { engineMode: 'external', defaultBackend: 'sub.example' },
+            },
+            subscriptions,
+        });
+        createAdapter.mockReturnValue(adapter);
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response('trojan://pass@example.com:443#HK', { status: 200 }))
+        );
+
+        const logSpy = silenceExpectedRequestLogs();
+        try {
+            const { handleMisubRequest } =
+                await import('../../functions/modules/subscription/main-handler.js');
+            const response = await handleMisubRequest({
+                request: new Request('https://misub.example/stable-token?target=%20%20&refresh=1', {
+                    headers: {
+                        'User-Agent': 'HiddifyNext/4.1.1 (android) like ClashMeta v2ray sing-box',
+                    },
+                }),
+                env: {},
+                waitUntil: vi.fn(),
+            });
+
+            expect(response.status).toBe(200);
+            expect(response.headers.get('Location')).toBeNull();
+            expect(response.headers.get('Content-Type')).toContain('application/json');
+        } finally {
+            logSpy.mockRestore();
+        }
+    });
+
+    it('normalizes an explicit Clash target before selecting the builtin renderer', async () => {
+        const subscriptions = [
+            {
+                id: 'sub-a',
+                name: 'Airport A',
+                url: 'https://airport.example/sub',
+                enabled: true,
+            },
+        ];
+        const adapter = createStorageAdapter({
+            settings: {
+                mytoken: 'stable-token',
+                enableFlagEmoji: false,
+                enableTrafficNode: false,
+            },
+            subscriptions,
+        });
+        createAdapter.mockReturnValue(adapter);
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response('trojan://pass@example.com:443#HK', { status: 200 }))
+        );
+
+        const logSpy = silenceExpectedRequestLogs();
+        try {
+            const { handleMisubRequest } =
+                await import('../../functions/modules/subscription/main-handler.js');
+            const response = await handleMisubRequest({
+                request: new Request(
+                    'https://misub.example/stable-token?target=%20CLASH%20&refresh=1&builtin=true',
+                    { headers: { 'User-Agent': 'Shadowrocket/2.0' } }
+                ),
+                env: {},
+                waitUntil: vi.fn(),
+            });
+            const text = await response.text();
+
+            expect(response.status).toBe(200);
+            expect(text).toContain('proxies:');
+            expect(response.headers.get('Content-Type')).toContain('yaml');
+        } finally {
+            logSpy.mockRestore();
+        }
+    });
+
     it('returns current fetch traffic header on the first builtin response', async () => {
         const subscriptions = [
             {
@@ -356,6 +521,300 @@ describe('handleMisubRequest regression coverage', () => {
             expect(logSpy).toHaveBeenCalledWith('[MiSub Nodes] Count/Length: 51');
         } finally {
             logSpy.mockRestore();
+        }
+    });
+
+    it('returns an error instead of Base64 when a requested Clash template is unavailable', async () => {
+        const subscriptions = [
+            {
+                id: 'sub-a',
+                name: 'Airport A',
+                url: 'https://airport.example/sub',
+                enabled: true,
+            },
+        ];
+        const adapter = createStorageAdapter({
+            settings: {
+                mytoken: 'stable-token',
+                enableFlagEmoji: false,
+                enableTrafficNode: false,
+                transformConfigMode: 'custom',
+                transformConfig: 'https://templates.example/unavailable.yaml',
+            },
+            subscriptions,
+        });
+        createAdapter.mockReturnValue(adapter);
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (input) => {
+                const url = String(input);
+                if (url === 'https://templates.example/unavailable.yaml') {
+                    return new Response('unavailable', { status: 503 });
+                }
+                return new Response('trojan://pass@example.com:443#HK', { status: 200 });
+            })
+        );
+
+        const logSpy = silenceExpectedRequestLogs();
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const { handleMisubRequest } =
+                await import('../../functions/modules/subscription/main-handler.js');
+            const response = await handleMisubRequest({
+                request: new Request(
+                    'https://misub.example/stable-token?target=clash&refresh=1&builtin=true',
+                    { headers: { 'User-Agent': 'ClashMeta' } }
+                ),
+                env: {},
+                waitUntil: vi.fn(),
+            });
+            const text = await response.text();
+
+            expect(response.status).toBe(502);
+            expect(response.headers.get('X-MiSub-Mode')).toBe('template-error-clash');
+            expect(text).toContain('Remote template unavailable');
+            expect(text).not.toContain('dHJvamFuOi8v');
+        } finally {
+            logSpy.mockRestore();
+            errorSpy.mockRestore();
+        }
+    });
+
+    it('redacts remote template failure details from persisted access logs', async () => {
+        const templateUrl = 'https://templates.example/private-template.yaml?token=sensitive';
+        const subscriptions = [
+            {
+                id: 'sub-a',
+                name: 'Airport A',
+                url: 'https://airport.example/sub',
+                enabled: true,
+            },
+        ];
+        const adapter = createStorageAdapter({
+            settings: {
+                mytoken: 'stable-token',
+                enableAccessLog: true,
+                enableFlagEmoji: false,
+                enableTrafficNode: false,
+                transformConfigMode: 'custom',
+                transformConfig: templateUrl,
+            },
+            subscriptions,
+        });
+        createAdapter.mockReturnValue(adapter);
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (input) => {
+                if (String(input) === templateUrl) {
+                    throw new Error(`upstream exposed ${templateUrl}`);
+                }
+                return new Response('trojan://pass@example.com:443#HK', { status: 200 });
+            })
+        );
+
+        const { LogService } = await import('../../functions/services/log-service.js');
+        const addLogSpy = vi.spyOn(LogService, 'addLog').mockResolvedValue(null);
+        const logSpy = silenceExpectedRequestLogs();
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const { handleMisubRequest } =
+                await import('../../functions/modules/subscription/main-handler.js');
+            const response = await handleMisubRequest({
+                request: new Request(
+                    'https://misub.example/stable-token?target=clash&refresh=1&builtin=true',
+                    { headers: { 'User-Agent': 'ClashMeta' } }
+                ),
+                env: {},
+                waitUntil: vi.fn(),
+            });
+
+            expect(response.status).toBe(502);
+            expect(addLogSpy).toHaveBeenCalledTimes(1);
+            const payload = addLogSpy.mock.calls[0][1];
+            expect(payload.status).toBe('error');
+            expect(payload.details.error).toBe('Remote template unavailable');
+            expect(payload.summary).toBe('转换失败: Remote template unavailable');
+            expect(JSON.stringify(payload)).not.toContain(templateUrl);
+            expect(JSON.stringify(payload)).not.toContain('upstream exposed');
+        } finally {
+            logSpy.mockRestore();
+            errorSpy.mockRestore();
+        }
+    });
+
+    it('rejects an unconditional template 304 instead of reviving expired cache', async () => {
+        const templateUrl = 'https://templates.example/unconditional-304.yaml';
+        const subscriptions = [
+            {
+                id: 'sub-a',
+                name: 'Airport A',
+                url: 'https://airport.example/sub',
+                enabled: true,
+            },
+        ];
+        const adapter = createStorageAdapter({
+            settings: {
+                mytoken: 'stable-token',
+                enableFlagEmoji: false,
+                enableTrafficNode: false,
+                transformConfigMode: 'custom',
+                transformConfig: templateUrl,
+            },
+            subscriptions,
+        });
+        const templateCacheKey = `transform_template_${btoa(templateUrl).replace(/=+$/g, '')}`;
+        adapter.store.set(templateCacheKey, {
+            nodes: 'proxies: []',
+            timestamp: Date.now() - 25 * 60 * 60 * 1000,
+        });
+        createAdapter.mockReturnValue(adapter);
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (input) => {
+                if (String(input) === templateUrl) {
+                    return new Response(null, { status: 304 });
+                }
+                return new Response('trojan://pass@example.com:443#HK', { status: 200 });
+            })
+        );
+
+        const logSpy = silenceExpectedRequestLogs();
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const { handleMisubRequest } =
+                await import('../../functions/modules/subscription/main-handler.js');
+            const response = await handleMisubRequest({
+                request: new Request(
+                    'https://misub.example/stable-token?target=clash&refresh=1&builtin=true',
+                    { headers: { 'User-Agent': 'ClashMeta' } }
+                ),
+                env: {},
+                waitUntil: vi.fn(),
+            });
+
+            expect(response.status).toBe(502);
+            expect(response.headers.get('X-MiSub-Mode')).toBe('template-error-clash');
+            expect(await response.text()).toBe('Remote template unavailable');
+            expect(adapter.store.get(templateCacheKey).timestamp).toBeLessThan(
+                Date.now() - 24 * 60 * 60 * 1000
+            );
+        } finally {
+            logSpy.mockRestore();
+            errorSpy.mockRestore();
+        }
+    });
+
+    it('returns an error when reading a requested Clash template response fails', async () => {
+        const subscriptions = [
+            {
+                id: 'sub-a',
+                name: 'Airport A',
+                url: 'https://airport.example/sub',
+                enabled: true,
+            },
+        ];
+        const adapter = createStorageAdapter({
+            settings: {
+                mytoken: 'stable-token',
+                enableFlagEmoji: false,
+                enableTrafficNode: false,
+                transformConfigMode: 'custom',
+                transformConfig: 'https://templates.example/interrupted.yaml',
+            },
+            subscriptions,
+        });
+        createAdapter.mockReturnValue(adapter);
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (input) => {
+                const url = String(input);
+                if (url === 'https://templates.example/interrupted.yaml') {
+                    return {
+                        status: 200,
+                        ok: true,
+                        headers: new Headers(),
+                        text: vi.fn(async () => {
+                            throw new TypeError('stream interrupted');
+                        }),
+                    };
+                }
+                return new Response('trojan://pass@example.com:443#HK', { status: 200 });
+            })
+        );
+
+        const logSpy = silenceExpectedRequestLogs();
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const { handleMisubRequest } =
+                await import('../../functions/modules/subscription/main-handler.js');
+            const response = await handleMisubRequest({
+                request: new Request(
+                    'https://misub.example/stable-token?target=clash&refresh=1&builtin=true',
+                    { headers: { 'User-Agent': 'ClashMeta' } }
+                ),
+                env: {},
+                waitUntil: vi.fn(),
+            });
+
+            expect(response.status).toBe(502);
+            expect(response.headers.get('X-MiSub-Mode')).toBe('template-error-clash');
+            expect(await response.text()).toBe('Remote template unavailable');
+        } finally {
+            logSpy.mockRestore();
+            errorSpy.mockRestore();
+        }
+    });
+
+    it('preserves the existing Base64 fallback for non-Clash template failures', async () => {
+        const subscriptions = [
+            {
+                id: 'sub-a',
+                name: 'Airport A',
+                url: 'https://airport.example/sub',
+                enabled: true,
+            },
+        ];
+        const adapter = createStorageAdapter({
+            settings: {
+                mytoken: 'stable-token',
+                enableFlagEmoji: false,
+                enableTrafficNode: false,
+                transformConfigMode: 'custom',
+                transformConfig: 'https://templates.example/unavailable.yaml',
+            },
+            subscriptions,
+        });
+        createAdapter.mockReturnValue(adapter);
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (input) => {
+                if (String(input) === 'https://templates.example/unavailable.yaml') {
+                    return new Response('unavailable', { status: 503 });
+                }
+                return new Response('trojan://pass@example.com:443#HK', { status: 200 });
+            })
+        );
+
+        const logSpy = silenceExpectedRequestLogs();
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const { handleMisubRequest } =
+                await import('../../functions/modules/subscription/main-handler.js');
+            const response = await handleMisubRequest({
+                request: new Request(
+                    'https://misub.example/stable-token?target=singbox&refresh=1&builtin=true'
+                ),
+                env: {},
+                waitUntil: vi.fn(),
+            });
+            const decoded = Buffer.from(await response.text(), 'base64').toString('utf-8');
+
+            expect(response.status).toBe(200);
+            expect(response.headers.get('X-MiSub-Mode')).toBeNull();
+            expect(decoded).toContain('trojan://pass@example.com:443#');
+        } finally {
+            logSpy.mockRestore();
+            errorSpy.mockRestore();
         }
     });
 

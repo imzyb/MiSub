@@ -45,7 +45,10 @@ import {
 } from './user-agent-utils.js'; // [Added] Import centralized util
 import { authMiddleware } from '../auth-middleware.js';
 import { transformBuiltinSubscription } from './transformer-factory.js';
-import { fetchTransformTemplate } from './transform-template-cache.js';
+import {
+    fetchTransformTemplate,
+    RemoteTemplateUnavailableError,
+} from './transform-template-cache.js';
 import {
     buildTransformTemplateContext,
     renderTransformTemplate,
@@ -512,7 +515,7 @@ export function resolveEffectiveEngine({
     const builtinParam = (params.get('builtin') || '').toLowerCase();
     const engineParam = (params.get('engine') || '').toLowerCase();
     const hasExplicitFormat = Boolean(
-        params.get('target') ||
+        params.get('target')?.trim() ||
         params.has('clash') ||
         params.has('singbox') ||
         params.has('surge') ||
@@ -997,8 +1000,8 @@ export async function handleMisubRequest(context) {
     // exclude / rename / emoji 等请求级参数会改变生成结果：带参数的请求使用独立的缓存键，
     // 否则处理后的节点会被写进共享缓存，串到随后不带参数的请求上。
     const cacheKey = generateRequestVariantCacheKey(
-        profileIdentifier ? 'profile' : 'token',
-        profileIdentifier || token,
+        currentProfile ? 'profile' : 'token',
+        currentProfile ? currentProfile.id : token,
         { include: urlInclude, exclude: urlExclude, rename: urlRename, emoji: urlEmoji }
     );
 
@@ -1683,6 +1686,35 @@ export async function handleMisubRequest(context) {
         } catch (e) {
             builtinRenderError = e;
             console.error(`[Builtin${targetFormat}] Generation failed:`, e);
+            if (targetFormat === 'clash' && e instanceof RemoteTemplateUnavailableError) {
+                if (
+                    !url.searchParams.has('callback_token') &&
+                    !shouldSkipLogging &&
+                    config.enableAccessLog
+                ) {
+                    logAccessError({
+                        context,
+                        env,
+                        request,
+                        userAgentHeader,
+                        targetFormat,
+                        token,
+                        profileIdentifier,
+                        profileId: currentProfile?.id,
+                        subName,
+                        domain,
+                        errorMessage: 'Remote template unavailable',
+                    });
+                }
+                return new Response('Remote template unavailable', {
+                    status: 502,
+                    headers: {
+                        'Content-Type': 'text/plain; charset=utf-8',
+                        'Cache-Control': 'no-store, no-cache',
+                        'X-MiSub-Mode': `template-error-${targetFormat}`,
+                    },
+                });
+            }
         }
     }
 

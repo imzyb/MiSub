@@ -39,7 +39,7 @@ export function isHiddifyAgent(userAgent) {
 
 export function determineTargetFormat(userAgent, searchParams) {
     // 1. Check URL parameters first
-    let targetFormat = searchParams.get('target');
+    let targetFormat = searchParams.get('target')?.trim();
     if (!targetFormat) {
         const supportedFormats = [
             'clash',
@@ -75,7 +75,7 @@ export function determineTargetFormat(userAgent, searchParams) {
         if (normalizedTarget.startsWith('surge&ver=')) {
             return normalizedTarget;
         }
-        return targetFormat;
+        return normalizedTarget;
     }
 
     // 2. Check User-Agent

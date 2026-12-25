@@ -1,4 +1,3 @@
-import { getCache } from '../../services/node-cache-service.js';
 import { assertPublicNetworkUrl } from '../security-utils.js';
 
 const TEMPLATE_CACHE_PREFIX = 'transform_template_';
@@ -8,6 +7,13 @@ const MIN_REVALIDATE_INTERVAL_SECONDS = 0;
 const MAX_REVALIDATE_INTERVAL_SECONDS = 24 * 60 * 60;
 const MIN_CACHE_MAX_AGE_SECONDS = 5 * 60;
 const MAX_CACHE_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+
+export class RemoteTemplateUnavailableError extends Error {
+    constructor(message, options = {}) {
+        super(message, options);
+        this.name = 'RemoteTemplateUnavailableError';
+    }
+}
 
 function makeTemplateCacheKey(url) {
     return `${TEMPLATE_CACHE_PREFIX}${btoa(url).replace(/=+$/g, '')}`;
@@ -44,6 +50,21 @@ function getTemplateCacheConfig(storageAdapter) {
             MAX_CACHE_MAX_AGE_SECONDS
         ),
     };
+}
+
+async function getTemplateCache(storageAdapter, cacheKey) {
+    try {
+        return (await storageAdapter?.get?.(cacheKey)) || null;
+    } catch (error) {
+        console.error('[TemplateCache] Failed to read cache:', error);
+        return null;
+    }
+}
+
+function getErrorMessage(error) {
+    if (error instanceof Error && error.message) return error.message;
+    if (typeof error === 'string' && error) return error;
+    return 'Unknown error';
 }
 
 function isCacheYoungerThan(cacheEntry, maxAgeMs) {
@@ -97,7 +118,7 @@ export async function fetchTransformTemplate(storageAdapter, templateUrl, forceR
     const safeTemplateUrl = assertPublicNetworkUrl(templateUrl).toString();
     const cacheKey = makeTemplateCacheKey(safeTemplateUrl);
     const cacheConfig = getTemplateCacheConfig(storageAdapter);
-    const { data: cachedTemplate } = await getCache(storageAdapter, cacheKey);
+    const cachedTemplate = await getTemplateCache(storageAdapter, cacheKey);
 
     if (
         !forceRefresh &&
@@ -107,24 +128,33 @@ export async function fetchTransformTemplate(storageAdapter, templateUrl, forceR
         return cachedTemplate.nodes;
     }
 
+    const fetchHeaders = forceRefresh
+        ? { 'User-Agent': 'MiSub-Template-Fetch/1.0' }
+        : buildFetchHeaders(cachedTemplate);
+    const isConditionalRequest = Boolean(
+        fetchHeaders['If-None-Match'] || fetchHeaders['If-Modified-Since']
+    );
     let response;
     try {
-        response = await fetch(safeTemplateUrl, {
-            headers: forceRefresh
-                ? { 'User-Agent': 'MiSub-Template-Fetch/1.0' }
-                : buildFetchHeaders(cachedTemplate),
-        });
+        response = await fetch(safeTemplateUrl, { headers: fetchHeaders });
     } catch (error) {
+        const errorMessage = getErrorMessage(error);
         if (
             cachedTemplate?.nodes &&
             isCacheYoungerThan(cachedTemplate, cacheConfig.maxAgeSeconds * 1000)
         ) {
             console.warn(
-                `[TemplateCache] Revalidation failed, falling back to cached template: ${error.message}`
+                `[TemplateCache] Revalidation failed, falling back to cached template: ${errorMessage}`
             );
             return cachedTemplate.nodes;
         }
-        throw error;
+        throw new RemoteTemplateUnavailableError(`Template fetch failed: ${errorMessage}`, {
+            cause: error,
+        });
+    }
+
+    if (response.status === 304 && !isConditionalRequest) {
+        throw new RemoteTemplateUnavailableError('Template fetch failed: unexpected HTTP 304');
     }
 
     if (response.status === 304 && cachedTemplate?.nodes) {
@@ -153,10 +183,27 @@ export async function fetchTransformTemplate(storageAdapter, templateUrl, forceR
             );
             return cachedTemplate.nodes;
         }
-        throw new Error(`Template fetch failed: HTTP ${response.status}`);
+        throw new RemoteTemplateUnavailableError(`Template fetch failed: HTTP ${response.status}`);
     }
 
-    const text = await response.text();
+    let text;
+    try {
+        text = await response.text();
+    } catch (error) {
+        const errorMessage = getErrorMessage(error);
+        if (
+            cachedTemplate?.nodes &&
+            isCacheYoungerThan(cachedTemplate, cacheConfig.maxAgeSeconds * 1000)
+        ) {
+            console.warn(
+                `[TemplateCache] Revalidation failed, falling back to cached template: ${errorMessage}`
+            );
+            return cachedTemplate.nodes;
+        }
+        throw new RemoteTemplateUnavailableError(`Template fetch failed: ${errorMessage}`, {
+            cause: error,
+        });
+    }
     const cacheEntry = createCacheEntry(safeTemplateUrl, text, response, cachedTemplate);
     await putTemplateCache(storageAdapter, cacheKey, cacheEntry, cacheConfig.maxAgeSeconds);
 

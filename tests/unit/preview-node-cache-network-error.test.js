@@ -69,4 +69,38 @@ describe('preview node fetch network error fallback', () => {
         expect(result.nodes).toHaveLength(1);
         expect(result.nodes[0].name).toBe('HK');
     });
+
+    it('过滤指纹变化后遇到网络异常时，不回退旧配置的缓存', async () => {
+        const changedSub = { ...SUB, exclude: 'keep:Never-Match' };
+        const storage = createMemoryStorage({
+            [buildSubscriptionNodeCacheKey(SUB)]: {
+                nodes: ['trojan://cached@example.com:443#HK'],
+                nodeCount: 1,
+                updatedAt: '2026-01-01T00:00:00.000Z',
+                filterFingerprint: buildSubscriptionFilterFingerprint(SUB),
+            },
+        });
+
+        const { fetchSubscriptionNodes } =
+            await import('../../functions/modules/subscription/node-fetcher.js');
+        const result = await fetchSubscriptionNodes(
+            changedSub.url,
+            changedSub.name,
+            'MiSub-Node-Preview/1.0',
+            null,
+            false,
+            changedSub.exclude,
+            null,
+            false,
+            false,
+            true,
+            storage,
+            changedSub
+        );
+
+        expect(result.success).toBe(false);
+        expect(result.fromCache).toBeUndefined();
+        expect(result.nodes).toEqual([]);
+        expect(result.error).toBe('Network connection refused');
+    });
 });
