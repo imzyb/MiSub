@@ -45,7 +45,10 @@ import {
 } from './user-agent-utils.js'; // [Added] Import centralized util
 import { authMiddleware } from '../auth-middleware.js';
 import { transformBuiltinSubscription } from './transformer-factory.js';
-import { fetchTransformTemplate } from './transform-template-cache.js';
+import {
+    fetchTransformTemplate,
+    RemoteTemplateUnavailableError,
+} from './transform-template-cache.js';
 import {
     buildTransformTemplateContext,
     renderTransformTemplate,
@@ -1683,6 +1686,35 @@ export async function handleMisubRequest(context) {
         } catch (e) {
             builtinRenderError = e;
             console.error(`[Builtin${targetFormat}] Generation failed:`, e);
+            if (targetFormat === 'clash' && e instanceof RemoteTemplateUnavailableError) {
+                if (
+                    !url.searchParams.has('callback_token') &&
+                    !shouldSkipLogging &&
+                    config.enableAccessLog
+                ) {
+                    logAccessError({
+                        context,
+                        env,
+                        request,
+                        userAgentHeader,
+                        targetFormat,
+                        token,
+                        profileIdentifier,
+                        profileId: currentProfile?.id,
+                        subName,
+                        domain,
+                        errorMessage: 'Remote template unavailable',
+                    });
+                }
+                return new Response('Remote template unavailable', {
+                    status: 502,
+                    headers: {
+                        'Content-Type': 'text/plain; charset=utf-8',
+                        'Cache-Control': 'no-store, no-cache',
+                        'X-MiSub-Mode': `template-error-${targetFormat}`,
+                    },
+                });
+            }
         }
     }
 
