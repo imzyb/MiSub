@@ -515,7 +515,7 @@ export function resolveEffectiveEngine({
     const builtinParam = (params.get('builtin') || '').toLowerCase();
     const engineParam = (params.get('engine') || '').toLowerCase();
     const hasExplicitFormat = Boolean(
-        params.get('target') ||
+        params.get('target')?.trim() ||
         params.has('clash') ||
         params.has('singbox') ||
         params.has('surge') ||

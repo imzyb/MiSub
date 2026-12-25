@@ -374,6 +374,97 @@ describe('handleMisubRequest regression coverage', () => {
         }
     );
 
+    it('treats a whitespace-only target as automatic format selection for Hiddify', async () => {
+        const subscriptions = [
+            {
+                id: 'sub-a',
+                name: 'Airport A',
+                url: 'https://airport.example/sub',
+                enabled: true,
+            },
+        ];
+        const adapter = createStorageAdapter({
+            settings: {
+                mytoken: 'stable-token',
+                enableFlagEmoji: false,
+                enableTrafficNode: false,
+                subconverter: { engineMode: 'external', defaultBackend: 'sub.example' },
+            },
+            subscriptions,
+        });
+        createAdapter.mockReturnValue(adapter);
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response('trojan://pass@example.com:443#HK', { status: 200 }))
+        );
+
+        const logSpy = silenceExpectedRequestLogs();
+        try {
+            const { handleMisubRequest } =
+                await import('../../functions/modules/subscription/main-handler.js');
+            const response = await handleMisubRequest({
+                request: new Request('https://misub.example/stable-token?target=%20%20&refresh=1', {
+                    headers: {
+                        'User-Agent': 'HiddifyNext/4.1.1 (android) like ClashMeta v2ray sing-box',
+                    },
+                }),
+                env: {},
+                waitUntil: vi.fn(),
+            });
+
+            expect(response.status).toBe(200);
+            expect(response.headers.get('Location')).toBeNull();
+            expect(response.headers.get('Content-Type')).toContain('application/json');
+        } finally {
+            logSpy.mockRestore();
+        }
+    });
+
+    it('normalizes an explicit Clash target before selecting the builtin renderer', async () => {
+        const subscriptions = [
+            {
+                id: 'sub-a',
+                name: 'Airport A',
+                url: 'https://airport.example/sub',
+                enabled: true,
+            },
+        ];
+        const adapter = createStorageAdapter({
+            settings: {
+                mytoken: 'stable-token',
+                enableFlagEmoji: false,
+                enableTrafficNode: false,
+            },
+            subscriptions,
+        });
+        createAdapter.mockReturnValue(adapter);
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response('trojan://pass@example.com:443#HK', { status: 200 }))
+        );
+
+        const logSpy = silenceExpectedRequestLogs();
+        try {
+            const { handleMisubRequest } =
+                await import('../../functions/modules/subscription/main-handler.js');
+            const response = await handleMisubRequest({
+                request: new Request(
+                    'https://misub.example/stable-token?target=%20CLASH%20&refresh=1&builtin=true',
+                    { headers: { 'User-Agent': 'Shadowrocket/2.0' } }
+                ),
+                env: {},
+                waitUntil: vi.fn(),
+            });
+            const text = await response.text();
+
+            expect(response.status).toBe(200);
+            expect(text).toContain('proxies:');
+            expect(response.headers.get('Content-Type')).toContain('yaml');
+        } finally {
+            logSpy.mockRestore();
+        }
+    });
+
     it('returns current fetch traffic header on the first builtin response', async () => {
         const subscriptions = [
             {
