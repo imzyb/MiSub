@@ -901,10 +901,8 @@ function parseTuicUrl(url) {
         const atIndex = body.lastIndexOf('@');
         if (atIndex === -1) return null;
 
-        const token = body.substring(0, atIndex);
-        const separatorIndex = token.indexOf(':');
-        const rawUuid = separatorIndex === -1 ? token : token.substring(0, separatorIndex);
-        const rawPassword = separatorIndex === -1 ? '' : token.substring(separatorIndex + 1);
+        const userInfo = body.substring(0, atIndex);
+        const separatorIndex = userInfo.indexOf(':');
 
         const safeDecode = (value) => {
             try {
@@ -914,8 +912,13 @@ function parseTuicUrl(url) {
             }
         };
 
-        const uuid = safeDecode(rawUuid);
-        const password = safeDecode(rawPassword);
+        const credentials =
+            separatorIndex === -1
+                ? { token: safeDecode(userInfo) }
+                : {
+                      uuid: safeDecode(userInfo.substring(0, separatorIndex)),
+                      password: safeDecode(userInfo.substring(separatorIndex + 1)),
+                  };
 
         let serverPart = body.substring(atIndex + 1);
         const queryIndex = serverPart.indexOf('?');
@@ -936,8 +939,7 @@ function parseTuicUrl(url) {
             type: 'tuic',
             server,
             port,
-            uuid,
-            password,
+            ...credentials,
         };
 
         // SNI

@@ -132,6 +132,26 @@ describe('Clash 内置生成器', () => {
         }
     });
 
+    it('应将 TUIC v4 URL 的认证信息保留为 token', () => {
+        const node =
+            'tuic://legacy%3Atoken%2Fvalue@tuic-v4.example.com:443?sni=tuic-v4.example.com&congestion_control=bbr#TUIC-v4';
+
+        const fullConfig = yaml.load(generateBuiltinClashConfig(node));
+        const proxiesOnly = yaml.load(generateProxiesOnly(node));
+
+        for (const parsed of [fullConfig, proxiesOnly]) {
+            expect(parsed.proxies[0]).toMatchObject({
+                type: 'tuic',
+                server: 'tuic-v4.example.com',
+                port: 443,
+                token: 'legacy:token/value',
+                servername: 'tuic-v4.example.com',
+            });
+            expect(parsed.proxies[0]).not.toHaveProperty('uuid');
+            expect(parsed.proxies[0]).not.toHaveProperty('password');
+        }
+    });
+
     it('应保留 TUIC URL 中包含特殊字符的密码且不污染 server', () => {
         const node =
             'tuic://11111111-1111-1111-1111-111111111111:p%40ss%3Aword@tuic.example.com:443?sni=tuic.example.com&alpn=h3#TUICNode';
