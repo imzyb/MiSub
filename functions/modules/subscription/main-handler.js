@@ -997,8 +997,8 @@ export async function handleMisubRequest(context) {
     // exclude / rename / emoji 等请求级参数会改变生成结果：带参数的请求使用独立的缓存键，
     // 否则处理后的节点会被写进共享缓存，串到随后不带参数的请求上。
     const cacheKey = generateRequestVariantCacheKey(
-        profileIdentifier ? 'profile' : 'token',
-        profileIdentifier || token,
+        currentProfile ? 'profile' : 'token',
+        currentProfile ? currentProfile.id : token,
         { include: urlInclude, exclude: urlExclude, rename: urlRename, emoji: urlEmoji }
     );
 

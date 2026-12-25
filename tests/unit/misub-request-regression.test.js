@@ -50,6 +50,80 @@ describe('handleMisubRequest regression coverage', () => {
         vi.restoreAllMocks();
     });
 
+    it('keys profile aggregate caches by immutable internal profile id', async () => {
+        const subscriptions = [
+            {
+                id: 'sub-b',
+                name: 'Profile B subscription',
+                url: 'https://profile-b.example/sub',
+                enabled: true,
+            },
+        ];
+        const profiles = [
+            {
+                id: 'profile-b',
+                customId: 'reused',
+                linkId: 'profile-b-link',
+                name: 'Profile B',
+                enabled: true,
+                subscriptions: ['sub-b'],
+                manualNodes: [],
+            },
+        ];
+        const adapter = createStorageAdapter({
+            settings: {
+                mytoken: 'stable-token',
+                profileToken: 'profiles',
+                enableFlagEmoji: false,
+                enableTrafficNode: false,
+            },
+            subscriptions,
+            profiles,
+        });
+        adapter.store.set('node_cache_profile_reused', {
+            nodes: 'trojan://old-pass@profile-a.example:443#Profile-A',
+            timestamp: Date.now(),
+            nodeCount: 1,
+            sources: ['Profile A subscription'],
+            flags: { trafficNodes: false },
+        });
+        createAdapter.mockReturnValue(adapter);
+        const fetchMock = vi.fn(
+            async () =>
+                new Response('trojan://new-pass@profile-b.example:443#Profile-B', {
+                    status: 200,
+                })
+        );
+        vi.stubGlobal('fetch', fetchMock);
+
+        const logSpy = silenceExpectedRequestLogs();
+        try {
+            const { handleMisubRequest } =
+                await import('../../functions/modules/subscription/main-handler.js');
+            const response = await handleMisubRequest({
+                request: new Request('https://misub.example/profiles/reused?target=nodes', {
+                    headers: { 'User-Agent': 'ClashMeta' },
+                }),
+                env: {},
+                waitUntil: vi.fn(),
+            });
+            const text = await response.text();
+
+            expect(response.status).toBe(200);
+            expect(text).toContain('profile-b.example');
+            expect(text).not.toContain('profile-a.example');
+            expect(fetchMock).toHaveBeenCalledOnce();
+            expect(adapter.store.get('node_cache_profile_profile-b')).toEqual(
+                expect.objectContaining({
+                    nodes: expect.stringContaining('profile-b.example'),
+                    nodeCount: 1,
+                })
+            );
+        } finally {
+            logSpy.mockRestore();
+        }
+    });
+
     it('uses the real storage adapter for per-subscription protective node cache', async () => {
         const subscriptions = [
             {
