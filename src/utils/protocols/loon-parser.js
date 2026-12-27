@@ -154,7 +154,8 @@ function parseLoonVless(line) {
     if (options.get('flow')) urlParams.push(`flow=${encodeURIComponent(options.get('flow'))}`);
     if (options.get('grpc-service-name'))
         urlParams.push(`serviceName=${encodeURIComponent(options.get('grpc-service-name'))}`);
-    if (options.get('mode')) urlParams.push(`mode=${encodeURIComponent(options.get('mode'))}`);
+    const xhttpMode = options.get('xhttp-mode') || options.get('mode');
+    if (xhttpMode) urlParams.push(`mode=${encodeURIComponent(xhttpMode)}`);
     if (options.get('transport') === 'xhttp' && options.get('host'))
         urlParams.push(`xhttp-host=${encodeURIComponent(options.get('host'))}`);
     if (options.get('transport') === 'xhttp' && options.get('path'))
@@ -165,7 +166,8 @@ function parseLoonVless(line) {
     if (options.get('short-id'))
         urlParams.push(`sid=${encodeURIComponent(options.get('short-id'))}`);
     if (options.get('alpn')) urlParams.push(`alpn=${encodeURIComponent(options.get('alpn'))}`);
-    if (options.get('fp')) urlParams.push(`fp=${encodeURIComponent(options.get('fp'))}`);
+    const fp = options.get('tls-profile') || options.get('fp');
+    if (fp) urlParams.push(`fp=${encodeURIComponent(fp)}`);
     if (options.get('skip-cert-verify') === 'true') urlParams.push('allowInsecure=1');
     const query = urlParams.length ? `?${urlParams.join('&')}` : '';
     return {

@@ -1163,4 +1163,55 @@ custom_proxy_group=TestGroup`;
             'encryption-public-keys=ptjHQxBQxTJ9MWr2cd5qWIflBSACHOevTauCQwa_71U'
         );
     });
+
+    it('should render Loon vless xhttp reality with path, host, xhttp-mode and tls-profile', () => {
+        const loonRendered = renderLoonFromIniTemplate(
+            `
+[Proxy]
+custom_proxy_group=TestGroup`,
+            {
+                nodeList:
+                    'vless://0e634a73-e0f8-400c-b2bf-d0734284dac8@154.83.135.108:10023?security=reality&encryption=none&pbk=02bovw7ZvxbcLm-U1LYStIKC6VJkVqnXk1ZxTUZ_NVk&fp=chrome&type=xhttp&mode=stream-one&path=%2F49053bd459cb&sni=www.analog.com&sid=bbced3519433f4df#US-LA-Light',
+                targetFormat: 'loon',
+            }
+        );
+
+        expect(loonRendered).toContain(
+            'US-LA-Light = vless, 154.83.135.108, 10023, 0e634a73-e0f8-400c-b2bf-d0734284dac8, transport=xhttp, path=/49053bd459cb, host=www.analog.com, xhttp-mode=stream-one, over-tls=true, reality=true, public-key=02bovw7ZvxbcLm-U1LYStIKC6VJkVqnXk1ZxTUZ_NVk, short-id=bbced3519433f4df, sni=www.analog.com, tls-profile=chrome'
+        );
+    });
+
+    it('should render Loon vless xhttp extra padding options and quote paths containing commas or equals', () => {
+        const extra = encodeURIComponent(
+            JSON.stringify({
+                xPaddingBytes: '100-1000',
+                xPaddingObfsMode: true,
+                xPaddingPlacement: 'queryInHeader',
+                xPaddingHeader: 'X-Pad',
+                xPaddingKey: 'pad_key',
+                xPaddingMethod: 'tokenish',
+            })
+        );
+        const loonRendered = renderLoonFromIniTemplate(
+            `
+[Proxy]
+custom_proxy_group=TestGroup`,
+            {
+                nodeList: `vless://0e634a73-e0f8-400c-b2bf-d0734284dac8@example.com:443?security=tls&type=xhttp&mode=packet-up&path=%2Fxhttp%3Ftags%3Da%2Cb&host=cdn.example.com&sni=example.com&alpn=h2%2Chttp%2F1.1&extra=${extra}#XHTTP-Extra`,
+                targetFormat: 'loon',
+            }
+        );
+
+        expect(loonRendered).toContain('transport=xhttp');
+        expect(loonRendered).toContain('path="/xhttp?tags=a,b"');
+        expect(loonRendered).toContain('host=cdn.example.com');
+        expect(loonRendered).toContain('xhttp-mode=packet-up');
+        expect(loonRendered).toContain('xhttp-padding-bytes=100-1000');
+        expect(loonRendered).toContain('xhttp-padding-obfs-mode=true');
+        expect(loonRendered).toContain('xhttp-padding-placement=queryInHeader');
+        expect(loonRendered).toContain('xhttp-padding-key="pad_key"');
+        expect(loonRendered).toContain('xhttp-padding-header=X-Pad');
+        expect(loonRendered).toContain('xhttp-padding-method=tokenish');
+        expect(loonRendered).toContain('alpn="h2,http/1.1"');
+    });
 });
