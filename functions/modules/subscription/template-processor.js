@@ -38,6 +38,37 @@ function resolveGroupFilters(model) {
     });
 }
 
+function removeAutoTestGroups(model) {
+    const automaticGroupNames = new Set(
+        model.groups
+            .filter(
+                (group) =>
+                    group.name === '♻️ 自动选择' ||
+                    group.name === '🔯 故障转移' ||
+                    group.name === '🤖 AI 自动' ||
+                    group.name === '🤖 AI 故障转移' ||
+                    String(group.name || '').includes('自动测速')
+            )
+            .map((group) => group.name)
+    );
+
+    model.groups = model.groups
+        .filter((group) => !automaticGroupNames.has(group.name))
+        .map((group) => {
+            const updatedGroup = { ...group };
+            if (updatedGroup.type === 'url-test' || updatedGroup.type === 'fallback') {
+                updatedGroup.type = 'select';
+                delete updatedGroup.options;
+            }
+            if (Array.isArray(updatedGroup.members)) {
+                updatedGroup.members = updatedGroup.members.filter(
+                    (member) => !automaticGroupNames.has(member)
+                );
+            }
+            return updatedGroup;
+        });
+}
+
 /**
  * 递归修剪所有成员为空的策略组，并清理相关引用
  * @param {Object} model - 统一模板模型
@@ -159,7 +190,11 @@ function expandMagicPlaceholders(model) {
     const regionNames = Array.from(
         new Set(
             model.groups
-                .filter((g) => g.type === 'url-test' && !g.name.includes('自动'))
+                .filter(
+                    (g) =>
+                        (g.type === 'url-test' || (g.type === 'select' && /节点$/.test(g.name))) &&
+                        !g.name.includes('自动')
+                )
                 .map((g) => g.name)
         )
     );
@@ -209,19 +244,23 @@ function pruneInvalidMembers(model) {
     });
 }
 
-function ensureDnsProxyGroup(model) {
+function ensureDnsProxyGroup(model, { autoTest = true } = {}) {
     if (model.groups.some((group) => group.name === DNS_PROXY_GROUP)) return;
     const proxyNames = model.proxies.map((proxy) => proxy.name || proxy.tag).filter(Boolean);
     model.groups.push({
         name: DNS_PROXY_GROUP,
-        type: 'url-test',
+        type: autoTest ? 'url-test' : 'select',
         members: proxyNames.length > 0 ? proxyNames : ['REJECT'],
         filters: [],
-        options: {
-            url: 'http://www.gstatic.com/generate_204',
-            interval: 300,
-            tolerance: 50,
-        },
+        ...(autoTest
+            ? {
+                  options: {
+                      url: 'http://www.gstatic.com/generate_204',
+                      interval: 300,
+                      tolerance: 50,
+                  },
+              }
+            : {}),
     });
 }
 
@@ -243,13 +282,20 @@ function proxyOnlyMembers(members) {
     );
 }
 
-function ensureAiPolicy(model) {
+function ensureAiPolicy(model, { autoTest = true } = {}) {
     const aiGroups = model.groups.filter((group) => isAiGroupName(group.name));
+    const autoTestGroupNames = new Set(
+        model.groups
+            .filter((group) => group.type === 'url-test' || group.type === 'fallback')
+            .map((group) => group.name)
+    );
     const mainGroup = model.groups.find(
         (group) => !isAiGroupName(group.name) && /选择|proxy|default|global|main/i.test(group.name)
     );
-    const fallbackMembers = proxyOnlyMembers(mainGroup?.members);
-    const preferredMembers = proxyOnlyMembers(aiGroups[0]?.members);
+    const excludeAutoTestMembers = (members) =>
+        proxyOnlyMembers(members).filter((member) => !autoTestGroupNames.has(member));
+    const fallbackMembers = excludeAutoTestMembers(mainGroup?.members);
+    const preferredMembers = excludeAutoTestMembers(aiGroups[0]?.members);
     const nodeMembers = model.proxies.map((proxy) => proxy.name || proxy.tag).filter(Boolean);
     const aiMembers = Array.from(
         new Set([
@@ -260,12 +306,12 @@ function ensureAiPolicy(model) {
     const nodeCandidates = aiMembers.length > 0 ? aiMembers : ['REJECT'];
 
     aiGroups.forEach((group) => {
-        group.members = proxyOnlyMembers(group.members);
-        if (group.members.length === 0) group.members = ['REJECT'];
+        group.members = excludeAutoTestMembers(group.members);
+        if (group.members.length === 0) group.members = nodeCandidates;
     });
 
     const existingNames = new Set(model.groups.map((group) => group.name));
-    if (!existingNames.has('🤖 AI 自动')) {
+    if (autoTest && !existingNames.has('🤖 AI 自动')) {
         model.groups.push({
             name: '🤖 AI 自动',
             type: 'url-test',
@@ -275,7 +321,7 @@ function ensureAiPolicy(model) {
         });
         existingNames.add('🤖 AI 自动');
     }
-    if (!existingNames.has('🤖 AI 故障转移')) {
+    if (autoTest && !existingNames.has('🤖 AI 故障转移')) {
         model.groups.push({
             name: '🤖 AI 故障转移',
             type: 'fallback',
@@ -289,7 +335,7 @@ function ensureAiPolicy(model) {
         model.groups.push({
             name: '🤖 智能 AI',
             type: 'select',
-            members: ['🤖 AI 自动', '🤖 AI 故障转移'],
+            members: autoTest ? ['🤖 AI 自动', '🤖 AI 故障转移'] : nodeCandidates,
         });
         existingNames.add('🤖 智能 AI');
     }
@@ -299,7 +345,7 @@ function ensureAiPolicy(model) {
             model.groups.push({
                 name: groupName,
                 type: 'select',
-                members: ['🤖 AI 自动', '🤖 AI 故障转移'],
+                members: autoTest ? ['🤖 AI 自动', '🤖 AI 故障转移'] : nodeCandidates,
                 filters: [],
                 options: {},
             });
@@ -337,6 +383,7 @@ export function applySmartModelOptimizations(model) {
     const { ruleLevel } = model.meta || {};
     const normalizedLevel = (ruleLevel || '').toLowerCase();
     const isCustomOrNone = !normalizedLevel || normalizedLevel === 'none';
+    const disableAutoTest = normalizedLevel === 'std_no_auto';
 
     // 1. 执行现有的正则过滤器解析 (始终执行)
     resolveGroupFilters(model);
@@ -348,13 +395,13 @@ export function applySmartModelOptimizations(model) {
         model.settings?.customDnsOverride && String(model.settings.customDnsOverride).trim()
     );
     if (!hasCustomDns) {
-        ensureDnsProxyGroup(model);
+        ensureDnsProxyGroup(model, { autoTest: !disableAutoTest });
     }
 
     // 3. AI 服务分组与分流规则注入：
     // 仅在非纯自定义模板模式（启用内置分流）下才注入
     if (!isCustomOrNone) {
-        ensureAiPolicy(model);
+        ensureAiPolicy(model, { autoTest: !disableAutoTest });
     }
 
     // 4. 检查等级。如果是 none (完全禁用)，我们只执行占位符展开和清理，不进行智能注入。
@@ -371,17 +418,23 @@ export function applySmartModelOptimizations(model) {
                 if (hasEquivalentRegionGroup(model, region)) return;
                 model.groups.push({
                     name: region.name,
-                    type: 'url-test',
+                    type: disableAutoTest ? 'select' : 'url-test',
                     members: region.tags,
-                    options: {
-                        url: 'http://www.gstatic.com/generate_204',
-                        interval: '300',
-                        tolerance: '50',
-                    },
+                    ...(!disableAutoTest
+                        ? {
+                              options: {
+                                  url: 'http://www.gstatic.com/generate_204',
+                                  interval: '300',
+                                  tolerance: '50',
+                              },
+                          }
+                        : {}),
                 });
             });
         }
     }
+
+    if (disableAutoTest) removeAutoTestGroups(model);
 
     // 5. 展开魔法占位符 (始终执行，确保模板标签被替换)
     expandMagicPlaceholders(model);

@@ -211,7 +211,6 @@
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 ml-1">
                 {{ t('profiles.customIdHint') }}
             </p>
-
         </div>
     </div>
 
@@ -492,6 +491,9 @@
                             <option value="">{{ t('profileModal.followGlobalLevel') }}</option>
                             <option value="base">{{ t('profileModal.ruleBase') }}</option>
                             <option value="std">{{ t('profileModal.ruleStandard') }}</option>
+                            <option value="std_no_auto">
+                                {{ t('profileModal.ruleStandardNoAuto') }}
+                            </option>
                             <option value="full">{{ t('profileModal.ruleFull') }}</option>
                             <option value="relay">{{ t('profileModal.ruleRelay') }}</option>
                         </select>
