@@ -32,6 +32,21 @@ import { assertPublicNetworkUrl } from '../security-utils.js';
 // /import 抓取订阅链接的超时（毫秒）
 const IMPORT_FETCH_TIMEOUT_MS = 15000;
 
+function getConfiguredPublicBaseUrl(settings) {
+    const configured = String(settings?.custom_domain || settings?.publicDomain || '').trim();
+    if (!configured) return '';
+
+    try {
+        const url = new URL(
+            /^[a-z][a-z\d+.-]*:\/\//i.test(configured) ? configured : `https://${configured}`
+        );
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';
+        return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+    } catch {
+        return '';
+    }
+}
+
 // ==================== 存储与配置 ====================
 
 /**
@@ -1645,7 +1660,7 @@ async function handleSubCommand(chatId, args, env, request, requestCache = null)
         }
 
         // 获取基础 URL - 优先使用设置中的域名
-        let baseUrl = settings.custom_domain || settings.publicDomain || '';
+        let baseUrl = getConfiguredPublicBaseUrl(settings);
         if (!baseUrl && request?.url) {
             try {
                 const url = new URL(request.url);
@@ -1731,7 +1746,7 @@ async function handleSubCommandSimple(chatId, env, requestCache = null) {
         }
 
         // 尝试从设置中获取域名
-        const customDomain = settings.custom_domain || settings.publicDomain || '';
+        const customDomain = getConfiguredPublicBaseUrl(settings);
 
         let message = '🔗 <b>订阅组列表</b>\n\n';
 

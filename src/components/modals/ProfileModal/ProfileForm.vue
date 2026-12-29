@@ -10,7 +10,7 @@
     import { useDataStore } from '@/stores/useDataStore';
     import { useToastStore } from '@/stores/toast';
     import { generateProfileId } from '@/utils/id.js';
-    import { getProfileShareIdentifier } from '@/utils/profile-link.js';
+    import { getProfileShareIdentifier, resolveProfilePublicOrigin } from '@/utils/profile-link.js';
     import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
 
     const { t } = useI18n();
@@ -24,7 +24,9 @@
         const identifier = getProfileShareIdentifier(props.localProfile);
         if (!identifier) return '';
         const token = dataStore.config?.profileToken;
-        const origin = typeof window !== 'undefined' ? window.location.origin : '';
+        const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+        const origin = resolveProfilePublicOrigin(currentOrigin, dataStore.config?.publicDomain);
+        if (!origin) return t('settings.publicDomainInvalid');
         return token ? `${origin}/${token}/${identifier}` : identifier;
     });
 
@@ -211,7 +213,6 @@
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 ml-1">
                 {{ t('profiles.customIdHint') }}
             </p>
-
         </div>
     </div>
 
@@ -492,6 +493,9 @@
                             <option value="">{{ t('profileModal.followGlobalLevel') }}</option>
                             <option value="base">{{ t('profileModal.ruleBase') }}</option>
                             <option value="std">{{ t('profileModal.ruleStandard') }}</option>
+                            <option value="std_no_auto">
+                                {{ t('profileModal.ruleStandardNoAuto') }}
+                            </option>
                             <option value="full">{{ t('profileModal.ruleFull') }}</option>
                             <option value="relay">{{ t('profileModal.ruleRelay') }}</option>
                         </select>

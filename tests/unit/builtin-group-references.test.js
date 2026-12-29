@@ -40,24 +40,31 @@ function parseSurgeGroups(config) {
 }
 
 describe('内置生成器的策略组引用', () => {
-    it.each(['base', 'std', 'full', 'relay'])('Surge（%s 等级）不引用不存在的策略组', (level) => {
-        const { groupLines, dangling } = parseSurgeGroups(
-            generateBuiltinSurgeConfig(NODES, { ruleLevel: level })
-        );
+    it.each(['base', 'std', 'std_no_auto', 'full', 'relay'])(
+        'Surge（%s 等级）不引用不存在的策略组',
+        (level) => {
+            const { groupLines, dangling } = parseSurgeGroups(
+                generateBuiltinSurgeConfig(NODES, { ruleLevel: level })
+            );
 
-        expect(groupLines.length).toBeGreaterThan(0);
-        expect(dangling).toEqual([]);
-    });
-
-    it.each(['base', 'std', 'full', 'relay'])('sing-box（%s 等级）不引用不存在的出站', (level) => {
-        const parsed = JSON.parse(generateBuiltinSingboxConfig(NODES, { ruleLevel: level }));
-        const tags = new Set(parsed.outbounds.map((outbound) => outbound.tag));
-
-        for (const outbound of parsed.outbounds) {
-            for (const member of outbound.outbounds || []) {
-                expect(tags.has(member), `${outbound.tag} -> ${member}`).toBe(true);
-            }
+            expect(groupLines.length).toBeGreaterThan(0);
+            expect(dangling).toEqual([]);
         }
-        expect(tags.has(parsed.route.final)).toBe(true);
-    });
+    );
+
+    it.each(['base', 'std', 'std_no_auto', 'full', 'relay'])(
+        'sing-box（%s 等级）不引用不存在的出站',
+        (level) => {
+            const parsed = JSON.parse(generateBuiltinSingboxConfig(NODES, { ruleLevel: level }));
+            const tags = new Set(parsed.outbounds.map((outbound) => outbound.tag));
+
+            for (const outbound of parsed.outbounds) {
+                for (const member of outbound.outbounds || []) {
+                    expect(tags.has(member), `${outbound.tag} -> ${member}`).toBe(true);
+                }
+            }
+
+            expect(tags.has(parsed.route.final)).toBe(true);
+        }
+    );
 });
