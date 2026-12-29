@@ -723,6 +723,7 @@ export const messages = {
                 tokenNameMain: '主 Token',
                 tokenNameShare: '分享 Token',
                 configureTokenFirst: '请先在“设置”中配置固定的 {name}',
+                publicDomainInvalid: '请先在设置中填写有效的 HTTPS 订阅域名',
                 qrTitle: '订阅链接',
                 showQrCode: '显示二维码',
                 copyLink: '复制链接',
@@ -827,6 +828,11 @@ export const messages = {
             customToken: '自定义订阅Token',
             profileToken: '订阅组分享Token',
             profileTokenPlaceholder: '用于生成订阅组链接专用Token',
+            publicDomain: '自定义订阅域名',
+            publicDomainPlaceholder: 'rule.x-xj.eu.cc',
+            publicDomainHint:
+                '用于生成分享给客户端的订阅链接；需已配置 DNS、HTTPS 证书和到本系统的反向代理。留空则使用当前访问域名。',
+            publicDomainInvalid: '请填写有效的 HTTPS 域名，不要包含路径、查询参数或片段',
             subscriptionTokenRotationHint:
                 '订阅 Token 与管理密码相互独立。若怀疑订阅链接已泄露，请修改此 Token 并保存；旧链接将立即失效。',
             featureControlTitle: '功能控制',
@@ -2702,6 +2708,7 @@ export const messages = {
                 tokenNameMain: 'main token',
                 tokenNameShare: 'share token',
                 configureTokenFirst: 'Set a fixed {name} in Settings first',
+                publicDomainInvalid: 'Enter a valid HTTPS subscription domain in Settings first',
                 qrTitle: 'Subscription link',
                 showQrCode: 'Show QR code',
                 copyLink: 'Copy link',
@@ -2806,6 +2813,11 @@ export const messages = {
             customToken: 'Custom token',
             profileToken: 'Profile share token',
             profileTokenPlaceholder: 'Token dedicated to profile subscription links',
+            publicDomain: 'Custom subscription domain',
+            publicDomainPlaceholder: 'rule.x-xj.eu.cc',
+            publicDomainHint:
+                'Used in client subscription links. Configure DNS, an HTTPS certificate, and a reverse proxy to this MiSub deployment first. Leave empty to use the current domain.',
+            publicDomainInvalid: 'Enter a valid HTTPS domain without a path, query, or fragment',
             subscriptionTokenRotationHint:
                 'Subscription tokens are separate from the admin password. If a link may be exposed, change this token and save; old links will stop working immediately.',
             featureControlTitle: 'Features',

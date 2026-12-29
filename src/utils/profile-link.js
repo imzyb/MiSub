@@ -11,6 +11,30 @@ export function getProfileShareIdentifier(profile) {
     return String(profile.customId || profile.linkId || profile.id || '');
 }
 
+export function resolveProfilePublicOrigin(currentOrigin, configuredDomain = '') {
+    const configured = String(configuredDomain || '').trim();
+    if (!configured) return currentOrigin || '';
+
+    try {
+        const url = new URL(
+            /^[a-z][a-z\d+.-]*:\/\//i.test(configured) ? configured : `https://${configured}`
+        );
+        if (
+            url.protocol !== 'https:' ||
+            url.username ||
+            url.password ||
+            url.pathname !== '/' ||
+            url.search ||
+            url.hash
+        ) {
+            return '';
+        }
+        return url.origin;
+    } catch {
+        return '';
+    }
+}
+
 export function buildProfileShareUrl(origin, token, profile) {
     const identifier = getProfileShareIdentifier(profile);
     if (!origin || !token || !identifier) return '';

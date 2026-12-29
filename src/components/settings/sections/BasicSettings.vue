@@ -21,6 +21,7 @@
     import { watch, computed } from 'vue';
     import { useToastStore } from '../../../stores/toast';
     import { useI18n } from '../../../i18n/index.js';
+    import { resolveProfilePublicOrigin } from '../../../utils/profile-link.js';
 
     const { showToast } = useToastStore();
     const { t } = useI18n();
@@ -126,6 +127,11 @@
 
         const pathSegment = getPathSegment(value);
         return RESERVED_PATHS.includes(pathSegment) ? t('settings.reservedPathProfileToken') : '';
+    });
+    const publicDomainError = computed(() => {
+        const value = props.settings.publicDomain;
+        if (!value) return '';
+        return resolveProfilePublicOrigin('', value) ? '' : t('settings.publicDomainInvalid');
     });
 
     // 监听自定义登录路径，保留输入并通过提示引导修正
@@ -308,6 +314,19 @@
                                 highlightedFocusId === 'setting-profileToken',
                         }"
                     />
+                </div>
+                <div>
+                    <Input
+                        id="setting-publicDomain"
+                        :label="t('settings.publicDomain')"
+                        v-model="settings.publicDomain"
+                        :placeholder="t('settings.publicDomainPlaceholder')"
+                        :error="publicDomainError"
+                        class="misub-radius-lg"
+                    />
+                    <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                        {{ t('settings.publicDomainHint') }}
+                    </p>
                 </div>
             </div>
         </div>

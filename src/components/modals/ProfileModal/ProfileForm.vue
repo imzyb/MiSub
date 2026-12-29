@@ -10,7 +10,7 @@
     import { useDataStore } from '@/stores/useDataStore';
     import { useToastStore } from '@/stores/toast';
     import { generateProfileId } from '@/utils/id.js';
-    import { getProfileShareIdentifier } from '@/utils/profile-link.js';
+    import { getProfileShareIdentifier, resolveProfilePublicOrigin } from '@/utils/profile-link.js';
     import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
 
     const { t } = useI18n();
@@ -24,7 +24,9 @@
         const identifier = getProfileShareIdentifier(props.localProfile);
         if (!identifier) return '';
         const token = dataStore.config?.profileToken;
-        const origin = typeof window !== 'undefined' ? window.location.origin : '';
+        const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+        const origin = resolveProfilePublicOrigin(currentOrigin, dataStore.config?.publicDomain);
+        if (!origin) return t('settings.publicDomainInvalid');
         return token ? `${origin}/${token}/${identifier}` : identifier;
     });
 

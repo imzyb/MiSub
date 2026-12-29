@@ -82,4 +82,23 @@ describe('BasicSettings validation feedback', () => {
 
         expect(wrapper.text()).toContain('Token 不能包含斜杠、问号、井号或空白字符');
     });
+
+    it('validates the custom public subscription domain', async () => {
+        const settings = {
+            FileName: '',
+            mytoken: 'main-token',
+            profileToken: 'profiles',
+            publicDomain: 'not a domain',
+            customLoginPath: '',
+            enablePublicPage: true,
+        };
+        const wrapper = mountBasicSettings(settings);
+
+        await wrapper.vm.$nextTick();
+        expect(wrapper.text()).toContain('请填写有效的 HTTPS 域名');
+
+        settings.publicDomain = 'rule.x-xj.eu.cc';
+        await wrapper.vm.$nextTick();
+        expect(wrapper.text()).not.toContain('请填写有效的 HTTPS 域名');
+    });
 });

@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS = {
     FileName: 'MiSub',
     mytoken: 'auto',
     profileToken: 'profiles',
+    publicDomain: '',
     defaultLocale: 'zh-CN',
     transformConfigMode: 'builtin',
     transformConfig: '',
