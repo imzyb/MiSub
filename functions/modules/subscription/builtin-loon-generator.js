@@ -439,7 +439,10 @@ resource-parser = https://raw.githubusercontent.com/sub-store-org/Sub-Store/mast
 
     sections.push(`[Proxy Group]\n${proxyGroupLines.join('\n')}`);
 
-    const builtinRuleLines = getBuiltinRules(levelKey, 'loon', options);
+    // Loon 不支持 MATCH；末尾已有 FINAL 兜底规则。
+    const builtinRuleLines = getBuiltinRules(levelKey, 'loon', options).filter(
+        (line) => !line.startsWith('MATCH,')
+    );
     const ruleLines = [
         '# 基础分流',
         'IP-CIDR,127.0.0.0/8,DIRECT',

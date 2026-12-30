@@ -52,4 +52,19 @@ describe('Loon 内置生成器', () => {
         expect(result).toContain('public-key=pubkey123');
         expect(result).toContain('short-id=bbced3519433f4df');
     });
+
+    it.each(['base', 'std', 'full', 'relay'])(
+        '内置 %s 规则档不得输出 MATCH，且只保留一条末尾 FINAL',
+        (level) => {
+            const result = generateBuiltinLoonConfig('trojan://password@1.2.3.4:443#HK-01', {
+                ruleLevel: level,
+            });
+            const lines = result.trim().split('\n');
+            expect(lines.filter((line) => line.startsWith('MATCH,'))).toEqual([]);
+            const finalLines = lines.filter((line) => line.startsWith('FINAL,'));
+            expect(finalLines).toHaveLength(1);
+            expect(finalLines[0]).toBe(`FINAL,${level === 'relay' ? '🌍 总出口' : '🚀 节点选择'}`);
+            expect(lines.at(-1)).toBe(finalLines[0]);
+        }
+    );
 });
