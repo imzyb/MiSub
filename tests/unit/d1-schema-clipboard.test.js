@@ -22,9 +22,9 @@ const expected = normalize(schema.replace(/^\s*--[^\n]*$/gm, ''));
 
 describe('D1 schema copy buttons', () => {
     it.each([
-        [SystemSettings, { settings: { storageType: 'kv' } }, 'Copy schema SQL'],
-        [MigrationModal, { show: true }, 'Copy SQL script'],
-    ])('copies only SQL statements from %s', async (component, props, label) => {
+        ['SystemSettings', SystemSettings, { settings: { storageType: 'kv' } }, 'Copy schema SQL'],
+        ['MigrationModal', MigrationModal, { show: true }, 'Copy SQL script'],
+    ])('copies only SQL statements from %s', async (_name, component, props, label) => {
         copyTextToClipboard.mockClear();
         const wrapper = mount(component, { props, ...options() });
         try {
