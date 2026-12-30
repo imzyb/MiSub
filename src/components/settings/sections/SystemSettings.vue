@@ -108,7 +108,6 @@
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
--- 超大订阅的节点分片（单条订阅节点过多时按 256KB 切片）
 CREATE TABLE IF NOT EXISTS subscription_node_snapshot_chunks (
     subscription_id TEXT NOT NULL,
     chunk_index INTEGER NOT NULL,
