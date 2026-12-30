@@ -84,6 +84,22 @@ function stripInternalProxyFields(proxies) {
     });
 }
 
+function containsDnsProxyReference(value, proxyGroup) {
+    if (typeof value === 'string') {
+        const fragmentIndex = value.lastIndexOf('#');
+        if (fragmentIndex === -1) return false;
+        const referencedGroup = value.slice(fragmentIndex + 1).split('&', 1)[0];
+        return referencedGroup === proxyGroup;
+    }
+    if (Array.isArray(value)) {
+        return value.some((item) => containsDnsProxyReference(item, proxyGroup));
+    }
+    if (value && typeof value === 'object') {
+        return Object.values(value).some((item) => containsDnsProxyReference(item, proxyGroup));
+    }
+    return false;
+}
+
 /**
  * 为 Mihomo/Meta 生成链式代理节点。
  * 当前 Meta 内核不再支持 relay 策略组语义，应通过 dialer-proxy 让落地节点经由入口节点拨号。
@@ -208,19 +224,20 @@ export function generateBuiltinClashConfig(nodeList, options = {}) {
             proxyGroups = relayConfig.proxyGroups;
         }
 
-        if (options.customDnsOverride && String(options.customDnsOverride).trim()) {
-            const hasDnsExit = String(options.customDnsOverride).includes(DNS_PROXY_GROUP);
-            if (!hasDnsExit) {
-                proxyGroups = proxyGroups.filter((g) => g.name !== DNS_PROXY_GROUP);
-            }
-        }
-
         // 基础配置：安全默认值，不再依赖 KV 覆盖才能避免 DNS 递归。
         const dnsConfig = resolveSafeDnsConfig(options.customDnsOverride || '', {
             mode: options.dnsMode,
             proxyGroup: DNS_PROXY_GROUP,
             subscriptionDnsPolicies: options.subscriptionDnsPolicies || [],
         });
+
+        if (
+            options.customDnsOverride &&
+            String(options.customDnsOverride).trim() &&
+            !containsDnsProxyReference(dnsConfig, DNS_PROXY_GROUP)
+        ) {
+            proxyGroups = proxyGroups.filter((g) => g.name !== DNS_PROXY_GROUP);
+        }
 
         const config = {
             'mixed-port': 7890,

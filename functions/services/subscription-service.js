@@ -762,7 +762,9 @@ export async function generateCombinedNodeList(
             const needsRefresh = !snapshot || snapshot.fingerprintMatches === false;
             if (needsRefresh && budget > 0) {
                 context.lazyInitBudget = budget - 1;
-                snapshot = await ensureSnapshotForOutput(context.env, sub, { reason: 'subscription' });
+                snapshot = await ensureSnapshotForOutput(context.env, sub, {
+                    reason: 'subscription',
+                });
             }
             if (!snapshot) {
                 recordEmptyRuntimeInfo();
@@ -784,11 +786,6 @@ export async function generateCombinedNodeList(
                 ? realSnapshotNodes.map((node) => prependNodeName(node, sub.name)).join('\n')
                 : realSnapshotNodes.join('\n');
         }
-        const readCachedNodes = async () => {
-            if (!cacheEnabled) return [];
-            const cached = await readSubscriptionNodeCache(storage, sub);
-            return cached?.nodes || [];
-        };
         const readCacheEntry = async () => {
             if (!cacheEnabled) return null;
             return readSubscriptionNodeCache(storage, sub);
@@ -799,16 +796,18 @@ export async function generateCombinedNodeList(
                 upstreamAvailableCount += 1;
             }
         };
-        const serveFromCache = async () => {
-            const cachedNodes = await readCachedNodes();
-            markAvailable(cachedNodes);
-            return cachedNodes.join('\n');
-        };
         // 旧缓存没有指纹时视为"配置未变化"，保持原有的截断保护行为
         const hasFilterConfigChanged = (cached) =>
             Boolean(cached) &&
             typeof cached.filterFingerprint === 'string' &&
             cached.filterFingerprint !== buildSubscriptionFilterFingerprint(sub);
+        const serveFromCache = async () => {
+            const cached = await readCacheEntry();
+            if (hasFilterConfigChanged(cached)) return '';
+            const cachedNodes = cached?.nodes || [];
+            markAvailable(cachedNodes);
+            return cachedNodes.join('\n');
+        };
 
         try {
             const customUserAgent =
@@ -890,14 +889,11 @@ export async function generateCombinedNodeList(
                 Number.isFinite(knownNodeCount) &&
                 isSuspiciousNodeCountDrop(knownNodeCount, upstreamRealNodeCount)
             ) {
-                const cachedNodes = await readCachedNodes();
+                const cachedResult = await serveFromCache();
                 console.warn(
                     `[Subscription] Rejecting suspicious node-count drop for ${sub.id || sub.url} (${knownNodeCount} known -> ${upstreamRealNodeCount} fetched)`
                 );
-                if (cachedNodes.length > 0) {
-                    markAvailable(cachedNodes);
-                    return cachedNodes.join('\n');
-                }
+                if (cachedResult) return cachedResult;
                 // Do not write nodeCount=0 here: this response is suspicious,
                 // not evidence that the subscription has no usable nodes.
                 return '';
@@ -1213,8 +1209,6 @@ function applyManualNodeName(nodeUrl, customName) {
 export function applyFilterRules(validNodes, sub) {
     return applyFilterRulesShared(validNodes, sub);
 }
-
-
 
 /**
  * 桥接模式：将旧版 NodeTransform 配置转换为新的 Operator 列表

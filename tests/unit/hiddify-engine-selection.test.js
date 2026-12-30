@@ -29,6 +29,14 @@ describe('Hiddify subscription compatibility', () => {
                 globalEngineMode: 'external',
             })
         ).toBe('builtin');
+        expect(
+            resolveEffectiveEngine({
+                searchParams: new URLSearchParams({ target: '   ' }),
+                userAgent: hiddifyUa,
+                profileEngineMode: '',
+                globalEngineMode: 'external',
+            })
+        ).toBe('builtin');
     });
 
     it('still respects explicit engine and builtin parameters for Hiddify requests', () => {

@@ -83,31 +83,106 @@ describe('handleProfileMode preview transforms', () => {
         expect(result.nodes[0].url).toContain('#Renamed%20Node');
     });
 
+    it('forwards profile-specific subscription overrides to protective cache lookup', async () => {
+        const baseSub = {
+            id: 'sub-override',
+            enabled: true,
+            url: 'https://example.com/sub-override',
+            name: 'Override Sub',
+            exclude: '',
+        };
+        createAdapter.mockReturnValue({
+            getProfileById: vi.fn().mockResolvedValue({
+                id: 'profile-override',
+                enabled: true,
+                subscriptions: [
+                    {
+                        id: baseSub.id,
+                        exclude: 'keep:Profile-B',
+                        operators: [{ type: 'rename', enabled: true }],
+                    },
+                ],
+                manualNodes: [],
+                operators: [],
+            }),
+            getSubscriptionsByIds: vi.fn().mockResolvedValue([baseSub]),
+            get: vi.fn().mockResolvedValue({ defaultOperators: [] }),
+        });
+        fetchSubscriptionNodes.mockResolvedValue({ success: false, nodes: [], error: 'HTTP 403' });
+
+        const { handleProfileMode } =
+            await import('../../functions/modules/subscription/profile-handler.js');
+        await handleProfileMode(
+            new Request('https://example.com/api/subscription_nodes'),
+            {},
+            'profile-override',
+            'MiSub-Test/1.0'
+        );
+
+        expect(fetchSubscriptionNodes).toHaveBeenCalledOnce();
+        const args = fetchSubscriptionNodes.mock.calls[0];
+        expect(args[5]).toBe('keep:Profile-B');
+        expect(args[11]).toMatchObject({
+            id: baseSub.id,
+            exclude: 'keep:Profile-B',
+            operators: [{ type: 'rename', enabled: true }],
+        });
+    });
+
     it('keeps an HTTP proxy subscription node separate from an HTTPS source URL', async () => {
         const targetSubscriptions = [
-            { id: 'subscription-http', enabled: true, url: 'https://sub.example.com/link', name: 'HTTPS source' },
-            { id: 'node-http', enabled: true, url: 'http://alice:***@192.0.2.10:8080/#office-http', name: 'Office HTTP' },
+            {
+                id: 'subscription-http',
+                enabled: true,
+                url: 'https://sub.example.com/link',
+                name: 'HTTPS source',
+            },
+            {
+                id: 'node-http',
+                enabled: true,
+                url: 'http://alice:***@192.0.2.10:8080/#office-http',
+                name: 'Office HTTP',
+            },
         ];
         createAdapter.mockReturnValue({
             getProfileById: vi.fn().mockResolvedValue({
-                id: 'profile-http', enabled: true, subscriptions: ['subscription-http', 'node-http'], manualNodes: [], operators: [],
+                id: 'profile-http',
+                enabled: true,
+                subscriptions: ['subscription-http', 'node-http'],
+                manualNodes: [],
+                operators: [],
             }),
             getSubscriptionsByIds: vi.fn().mockResolvedValue(targetSubscriptions),
             get: vi.fn().mockResolvedValue({ defaultOperators: [] }),
         });
 
-        const { handleProfileMode } = await import('../../functions/modules/subscription/profile-handler.js');
+        const { handleProfileMode } =
+            await import('../../functions/modules/subscription/profile-handler.js');
         const result = await handleProfileMode(
-            new Request('https://example.com/api/subscription_nodes'), {}, 'profile-http', 'MiSub-Test/1.0', false, false
+            new Request('https://example.com/api/subscription_nodes'),
+            {},
+            'profile-http',
+            'MiSub-Test/1.0',
+            false,
+            false
         );
 
         expect(result.success).toBe(true);
         expect(result.nodes.map((node) => node.name)).toContain('Office HTTP');
         expect(fetchSubscriptionNodes).toHaveBeenCalledTimes(1);
         expect(fetchSubscriptionNodes).toHaveBeenCalledWith(
-            'https://sub.example.com/link', 'HTTPS source', expect.any(String), undefined,
-            false, undefined, undefined, false, false, false,
-            expect.anything(), expect.objectContaining({ id: 'subscription-http' })
+            'https://sub.example.com/link',
+            'HTTPS source',
+            expect.any(String),
+            undefined,
+            false,
+            undefined,
+            undefined,
+            false,
+            false,
+            false,
+            expect.anything(),
+            expect.objectContaining({ id: 'subscription-http' })
         );
     });
 

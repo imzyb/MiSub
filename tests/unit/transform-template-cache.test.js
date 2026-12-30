@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fetchTransformTemplate } from '../../functions/modules/subscription/transform-template-cache.js';
+import {
+    fetchTransformTemplate,
+    RemoteTemplateUnavailableError,
+} from '../../functions/modules/subscription/transform-template-cache.js';
 
 function createStorage(cached = null) {
     return {
@@ -145,6 +148,31 @@ describe('Transform template cache', () => {
         );
     });
 
+    it('rejects an unconditional 304 instead of reviving expired cache', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response(null, { status: 304 }))
+        );
+        const storage = createStorage({
+            nodes: 'expired template',
+            timestamp: Date.now() - 25 * 60 * 60 * 1000,
+        });
+
+        await expect(
+            fetchTransformTemplate(storage, 'https://example.com/template.yaml')
+        ).rejects.toMatchObject({
+            name: 'RemoteTemplateUnavailableError',
+            message: 'Template fetch failed: unexpected HTTP 304',
+        });
+        expect(storage.put).not.toHaveBeenCalled();
+        expect(fetch).toHaveBeenCalledWith(
+            'https://example.com/template.yaml',
+            expect.objectContaining({
+                headers: { 'User-Agent': 'MiSub-Template-Fetch/1.0' },
+            })
+        );
+    });
+
     it('updates cached template when remote content changed', async () => {
         vi.stubGlobal(
             'fetch',
@@ -216,6 +244,194 @@ describe('Transform template cache', () => {
 
         await expect(
             fetchTransformTemplate(storage, 'https://example.com/template.yaml')
-        ).rejects.toThrow('Template fetch failed: HTTP 503');
+        ).rejects.toMatchObject({
+            name: 'RemoteTemplateUnavailableError',
+            message: 'Template fetch failed: HTTP 503',
+        });
+    });
+
+    it.each([
+        ['HTTP failure', async () => new Response('server error', { status: 503 })],
+        [
+            'fetch rejection',
+            async () => {
+                throw new Error('connection refused');
+            },
+        ],
+        [
+            'body read rejection',
+            async () => ({
+                status: 200,
+                ok: true,
+                headers: new Headers(),
+                text: vi.fn(async () => {
+                    throw new Error('stream interrupted');
+                }),
+            }),
+        ],
+    ])('uses a 13-hour cached template after %s', async (_label, fetchImplementation) => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.stubGlobal('fetch', vi.fn(fetchImplementation));
+        const storage = createStorage({
+            nodes: 'cached template',
+            timestamp: Date.now() - 13 * 60 * 60 * 1000,
+        });
+
+        try {
+            await expect(
+                fetchTransformTemplate(storage, 'https://example.com/template.yaml')
+            ).resolves.toBe('cached template');
+        } finally {
+            warnSpy.mockRestore();
+        }
+    });
+
+    it('classifies a null fetch rejection without cache as unavailable', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => {
+                throw null;
+            })
+        );
+
+        await expect(
+            fetchTransformTemplate(createStorage(), 'https://example.com/template.yaml')
+        ).rejects.toBeInstanceOf(RemoteTemplateUnavailableError);
+    });
+
+    it('falls back to cache when reading the response body rejects with null', async () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => ({
+                status: 200,
+                ok: true,
+                headers: new Headers(),
+                text: vi.fn(async () => {
+                    throw null;
+                }),
+            }))
+        );
+        const storage = createStorage({
+            nodes: 'cached template',
+            timestamp: Date.now() - 10 * 60 * 1000,
+        });
+
+        try {
+            await expect(
+                fetchTransformTemplate(storage, 'https://example.com/template.yaml')
+            ).resolves.toBe('cached template');
+        } finally {
+            warnSpy.mockRestore();
+        }
+    });
+
+    it('falls back to cache when fetch rejects with null', async () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => {
+                throw null;
+            })
+        );
+        const storage = createStorage({
+            nodes: 'cached template',
+            timestamp: Date.now() - 10 * 60 * 1000,
+        });
+
+        try {
+            await expect(
+                fetchTransformTemplate(storage, 'https://example.com/template.yaml')
+            ).resolves.toBe('cached template');
+        } finally {
+            warnSpy.mockRestore();
+        }
+    });
+
+    it('classifies a null response body rejection without cache as unavailable', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => ({
+                status: 200,
+                ok: true,
+                headers: new Headers(),
+                text: vi.fn(async () => {
+                    throw null;
+                }),
+            }))
+        );
+
+        await expect(
+            fetchTransformTemplate(createStorage(), 'https://example.com/template.yaml')
+        ).rejects.toBeInstanceOf(RemoteTemplateUnavailableError);
+    });
+
+    it('classifies a response body read failure without cache as unavailable', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => ({
+                status: 200,
+                ok: true,
+                headers: new Headers(),
+                text: vi.fn(async () => {
+                    throw new TypeError('stream interrupted');
+                }),
+            }))
+        );
+        const storage = createStorage();
+
+        await expect(
+            fetchTransformTemplate(storage, 'https://example.com/template.yaml')
+        ).rejects.toMatchObject({
+            name: 'RemoteTemplateUnavailableError',
+            message: 'Template fetch failed: stream interrupted',
+        });
+    });
+
+    it('falls back to cached template when reading the response body fails', async () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => ({
+                status: 200,
+                ok: true,
+                headers: new Headers(),
+                text: vi.fn(async () => {
+                    throw new TypeError('stream interrupted');
+                }),
+            }))
+        );
+        const storage = createStorage({
+            nodes: 'cached template',
+            timestamp: Date.now() - 10 * 60 * 1000,
+        });
+
+        try {
+            await expect(
+                fetchTransformTemplate(storage, 'https://example.com/template.yaml')
+            ).resolves.toBe('cached template');
+            expect(warnSpy).toHaveBeenCalledWith(
+                '[TemplateCache] Revalidation failed, falling back to cached template: stream interrupted'
+            );
+        } finally {
+            warnSpy.mockRestore();
+        }
+    });
+
+    it('classifies a network failure without cached template as unavailable', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => {
+                throw new Error('connection refused');
+            })
+        );
+        const storage = createStorage();
+
+        await expect(
+            fetchTransformTemplate(storage, 'https://example.com/template.yaml')
+        ).rejects.toBeInstanceOf(RemoteTemplateUnavailableError);
+        await expect(
+            fetchTransformTemplate(storage, 'https://example.com/template.yaml')
+        ).rejects.toThrow('Template fetch failed: connection refused');
     });
 });

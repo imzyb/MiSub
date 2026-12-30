@@ -99,6 +99,35 @@ describe('preview node fetch protective cache fallback', () => {
         expect(result.nodes[0].name).toBe('HK Cached');
     });
 
+    it('过滤指纹变化后遇到 HTTP 错误时，不回退旧配置的缓存', async () => {
+        const changedSub = { ...SUB, exclude: 'keep:Never-Match' };
+        const storage = createStorageWithCache(SUB);
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response('Forbidden', { status: 403 }))
+        );
+
+        const result = await fetchSubscriptionNodes(
+            changedSub.url,
+            changedSub.name,
+            'MiSub-Node-Preview/1.0',
+            null,
+            false,
+            changedSub.exclude,
+            null,
+            false,
+            false,
+            true,
+            storage,
+            changedSub
+        );
+
+        expect(result.success).toBe(false);
+        expect(result.fromCache).toBeUndefined();
+        expect(result.nodes).toEqual([]);
+        expect(result.error).toContain('HTTP 403');
+    });
+
     it('enableNodeCache 开启且上游返回 200 但无有效节点时，过滤指纹未变化则回退缓存', async () => {
         const storage = createStorageWithCache(SUB);
         vi.stubGlobal(

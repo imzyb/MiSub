@@ -620,6 +620,45 @@ describe('shrink protection vs user include filters', () => {
         expect(result.trim()).toBe('');
     });
 
+    it.each([
+        ['HTTP 非 2xx', () => new Response('Unavailable', { status: 503 })],
+        ['网络异常', () => Promise.reject(new Error('upstream failed'))],
+    ])('过滤条件变化后遇到%s时，不回退旧配置的缓存节点', async (_case, fetchResult) => {
+        const cacheKey = buildSubscriptionNodeCacheKey(SUB_A);
+        const cachedNodes = ['trojan://old-pass@old-profile.example.com:443#Old-Profile'];
+        const storage = createMemoryStorage({
+            [cacheKey]: {
+                nodes: cachedNodes,
+                nodeCount: cachedNodes.length,
+                updatedAt: '2026-01-01T00:00:00.000Z',
+                filterFingerprint: buildSubscriptionFilterFingerprint({}),
+            },
+        });
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => await fetchResult())
+        );
+
+        const result = await generateCombinedNodeList(
+            { storage },
+            { enableAccessLog: false, enableFlagEmoji: false },
+            'ClashMeta',
+            [
+                {
+                    ...SUB_A,
+                    enabled: true,
+                    enableNodeCache: true,
+                    exclude: 'keep:Prime',
+                },
+            ],
+            '',
+            { enableSubscriptions: false },
+            false
+        );
+
+        expect(result.trim()).toBe('');
+    });
+
     it('过滤条件未变化时，真实截断仍然回退保护性缓存', async () => {
         const cacheKey = buildSubscriptionNodeCacheKey(SUB_A);
         const subWithFilter = {
@@ -659,5 +698,45 @@ describe('shrink protection vs user include filters', () => {
 
         const lines = result.trim().split('\n').filter(Boolean);
         expect(lines).toHaveLength(cachedNodes.length);
+    });
+
+    it('过滤条件变化后遇到真实截断时，不回退旧配置的缓存节点', async () => {
+        const cacheKey = buildSubscriptionNodeCacheKey(SUB_A);
+        const currentSub = {
+            ...SUB_A,
+            enabled: true,
+            enableNodeCache: true,
+            nodeCount: 20,
+            lastGoodNodeCount: 20,
+            exclude: 'keep:Prime',
+        };
+        const cachedNodes = Array.from(
+            { length: 20 },
+            (_, index) => `trojan://old${index}@old${index}.example.com:443#Old-${index}`
+        );
+        const storage = createMemoryStorage({
+            [cacheKey]: {
+                nodes: cachedNodes,
+                nodeCount: cachedNodes.length,
+                updatedAt: '2026-01-01T00:00:00.000Z',
+                filterFingerprint: buildSubscriptionFilterFingerprint({}),
+            },
+        });
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response(buildUpstreamNodes(1, 1), { status: 200 }))
+        );
+
+        const result = await generateCombinedNodeList(
+            { storage },
+            { enableAccessLog: false, enableFlagEmoji: false },
+            'ClashMeta',
+            [currentSub],
+            '',
+            { enableSubscriptions: false },
+            false
+        );
+
+        expect(result.trim()).toBe('');
     });
 });

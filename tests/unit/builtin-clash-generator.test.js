@@ -56,6 +56,75 @@ describe('Clash 内置生成器', () => {
             '119.29.29.29',
         ]);
     });
+    it('应为简化 DNS 覆盖保留其解析器引用的 DNS 出口策略组', () => {
+        const parsed = yaml.load(
+            generateBuiltinClashConfig('trojan://secret@example.com:443#Test', {
+                customDnsOverride: JSON.stringify({
+                    domestic: ['223.5.5.5'],
+                    foreign: ['https://dns.google/dns-query'],
+                }),
+            })
+        );
+
+        expect(parsed.dns.nameserver).toEqual(['https://dns.google/dns-query#🌐 DNS 出口']);
+        expect(parsed['proxy-groups'].some((group) => group.name === '🌐 DNS 出口')).toBe(true);
+    });
+
+    it('应按显式 DNS 配置的实际引用决定是否保留 DNS 出口策略组', () => {
+        const node = 'trojan://secret@example.com:443#Test';
+        const withoutReference = yaml.load(
+            generateBuiltinClashConfig(node, {
+                customDnsOverride: JSON.stringify({
+                    enable: true,
+                    nameserver: ['https://dns.google/dns-query'],
+                }),
+            })
+        );
+        const withReference = yaml.load(
+            generateBuiltinClashConfig(node, {
+                customDnsOverride: JSON.stringify({
+                    enable: true,
+                    nameserver: ['https://dns.google/dns-query#🌐 DNS 出口'],
+                }),
+            })
+        );
+
+        expect(withoutReference['proxy-groups'].some((group) => group.name === '🌐 DNS 出口')).toBe(
+            false
+        );
+        expect(withReference['proxy-groups'].some((group) => group.name === '🌐 DNS 出口')).toBe(
+            true
+        );
+    });
+
+    it('应识别带 Mihomo resolver 参数的精确 DNS 出口引用', () => {
+        const parsed = yaml.load(
+            generateBuiltinClashConfig('trojan://secret@example.com:443#Test', {
+                customDnsOverride: JSON.stringify({
+                    enable: true,
+                    nameserver: ['https://dns.google/dns-query#🌐 DNS 出口&h3=true'],
+                }),
+            })
+        );
+
+        expect(parsed.dns.nameserver).toEqual(['https://dns.google/dns-query#🌐 DNS 出口&h3=true']);
+        expect(parsed['proxy-groups'].some((group) => group.name === '🌐 DNS 出口')).toBe(true);
+    });
+
+    it('不应将相似的 DNS 代理名称视为 DNS 出口策略组引用', () => {
+        const parsed = yaml.load(
+            generateBuiltinClashConfig('trojan://secret@example.com:443#🌐 DNS 出口备用', {
+                customDnsOverride: JSON.stringify({
+                    enable: true,
+                    nameserver: ['https://dns.google/dns-query#🌐 DNS 出口备用'],
+                }),
+            })
+        );
+
+        expect(parsed.dns.nameserver).toEqual(['https://dns.google/dns-query#🌐 DNS 出口备用']);
+        expect(parsed['proxy-groups'].some((group) => group.name === '🌐 DNS 出口')).toBe(false);
+    });
+
     it('should render SS v2ray-plugin mux as a boolean for Clash compatibility', () => {
         const node =
             'ss://MjAyMi1ibGFrZTMtYWVzLTI1Ni1nY206TldSak1UVmxNVFZtTWpnMU5HRTVaRGsxT1dJd1pUUm1ZbVJrTnpkaU5qTT0@cf.090227.xyz:8080?plugin=v2ray-plugin%3Bmode%3Dwebsocket%3Bhost%3Dss.2227tsj.workers.dev%3Bpath%3D%2F%3Fenc%5C%3D2022-blake3-aes-256-gcm%3Bmux%3D0#2022-blake3-aes-256-gcm';
@@ -129,6 +198,26 @@ describe('Clash 内置生成器', () => {
             expect(parsed.proxies[0]['congestion-controller']).toBe('bbr');
             expect(parsed.proxies[0]).not.toHaveProperty('congestion-control');
             expect(parsed.proxies[0]['udp-relay-mode']).toBe('native');
+        }
+    });
+
+    it('应将 TUIC v4 URL 的认证信息保留为 token', () => {
+        const node =
+            'tuic://legacy%3Atoken%2Fvalue@tuic-v4.example.com:443?sni=tuic-v4.example.com&congestion_control=bbr#TUIC-v4';
+
+        const fullConfig = yaml.load(generateBuiltinClashConfig(node));
+        const proxiesOnly = yaml.load(generateProxiesOnly(node));
+
+        for (const parsed of [fullConfig, proxiesOnly]) {
+            expect(parsed.proxies[0]).toMatchObject({
+                type: 'tuic',
+                server: 'tuic-v4.example.com',
+                port: 443,
+                token: 'legacy:token/value',
+                servername: 'tuic-v4.example.com',
+            });
+            expect(parsed.proxies[0]).not.toHaveProperty('uuid');
+            expect(parsed.proxies[0]).not.toHaveProperty('password');
         }
     });
 

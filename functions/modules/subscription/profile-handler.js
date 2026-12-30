@@ -163,13 +163,12 @@ export async function handleProfileMode(
     const misubMap = new Map(relatedSubs.map((item) => [item.id, item]));
 
     const targetMisubs = [];
-    const profileSubIds = (profile.subscriptions || []).map((item) =>
-        typeof item === 'object' ? item.id : item
-    );
-    profileSubIds.forEach((id) => {
-        const sub = misubMap.get(id);
-        if (sub && sub.enabled && /^https?:\/\//i.test(sub.url)) {
-            targetMisubs.push(sub);
+    (profile.subscriptions || []).forEach((item) => {
+        const isObject = item && typeof item === 'object';
+        const id = isObject ? item.id : item;
+        const baseSub = misubMap.get(id);
+        if (baseSub && baseSub.enabled && /^https?:\/\//i.test(baseSub.url)) {
+            targetMisubs.push(isObject ? { ...baseSub, ...item } : baseSub);
         }
     });
 

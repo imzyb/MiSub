@@ -46,17 +46,16 @@ export async function fetchSubscriptionNodes(
     /**
      * 上游拉取失败或无有效节点时，回退到保护性缓存（与订阅输出链路行为一致）。
      * @param {string|null} upstreamError 上游错误信息（回退成功时保留在结果中）
-     * @param {boolean} requireFingerprintMatch 上游成功但 0 节点时，要求过滤配置
-     *   与缓存写入时一致才回退——用户刚改过滤导致的 0 节点是预期结果，不得用旧缓存顶替
+     * 缓存包含过滤指纹时，只有当前配置与写入时一致才允许回退；
+     * 旧缓存没有指纹时保持兼容。
      * @returns {Promise<Object|null>} 回退结果，无法回退时返回 null
      */
-    const fallbackToNodeCache = async (upstreamError, requireFingerprintMatch) => {
+    const fallbackToNodeCache = async (upstreamError) => {
         if (!enableNodeCache || !storageAdapter || !subscription) return null;
         try {
             const cached = await readSubscriptionNodeCache(storageAdapter, subscription);
             if (!cached || cached.nodes.length === 0) return null;
             if (
-                requireFingerprintMatch &&
                 typeof cached.filterFingerprint === 'string' &&
                 cached.filterFingerprint !== buildSubscriptionFilterFingerprint(subscription)
             ) {
@@ -111,7 +110,7 @@ export async function fetchSubscriptionNodes(
 
         if (!response.ok) {
             const upstreamError = `HTTP ${response.status}: ${response.statusText}`;
-            const cachedResult = await fallbackToNodeCache(upstreamError, false);
+            const cachedResult = await fallbackToNodeCache(upstreamError);
             if (cachedResult) return cachedResult;
             return {
                 subscriptionName,
@@ -142,7 +141,7 @@ export async function fetchSubscriptionNodes(
         // 订阅过期/失效时上游可能返回 200 + 无有效节点（如过期提示页），
         // 此时与输出链路一致：过滤配置未变化则回退保护性缓存
         if (parsedNodes.length === 0) {
-            const cachedResult = await fallbackToNodeCache(null, true);
+            const cachedResult = await fallbackToNodeCache(null);
             if (cachedResult) return cachedResult;
         }
 
@@ -157,7 +156,7 @@ export async function fetchSubscriptionNodes(
         if (shouldDebug) {
             console.debug(`[DEBUG PREVIEW] Error: ${e.message}`);
         }
-        const cachedResult = await fallbackToNodeCache(e.message, false);
+        const cachedResult = await fallbackToNodeCache(e.message);
         if (cachedResult) return cachedResult;
         return {
             subscriptionName,
