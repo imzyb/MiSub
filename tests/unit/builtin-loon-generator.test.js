@@ -39,4 +39,17 @@ describe('Loon 内置生成器', () => {
         expect(result).toContain('alpn=h2');
         expect(result).toContain('skip-cert-verify=true');
     });
+
+    it('应输出 VLESS XHTTP REALITY 的 path、host 和 xhttp-mode 参数', () => {
+        const vlessXhttp =
+            'vless://0e634a73-e0f8-400c-b2bf-d0734284dac8@154.83.135.108:10023?security=reality&encryption=none&pbk=pubkey123&fp=chrome&type=xhttp&mode=stream-one&path=%2F49053bd459cb&sni=www.analog.com&sid=bbced3519433f4df#US-LA-Light';
+        const result = generateBuiltinLoonConfig(vlessXhttp);
+        expect(result).toContain('transport=xhttp');
+        expect(result).toContain('path=/49053bd459cb');
+        expect(result).toContain('host=www.analog.com');
+        expect(result).toContain('xhttp-mode=stream-one');
+        expect(result).not.toContain(', mode=stream-one');
+        expect(result).toContain('public-key=pubkey123');
+        expect(result).toContain('short-id=bbced3519433f4df');
+    });
 });
