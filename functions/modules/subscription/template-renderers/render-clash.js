@@ -167,16 +167,23 @@ function getRuleProviderBehavior(providerUrl) {
     return 'classical';
 }
 
+// Mihomo 规则行仅识别这两个附加参数，且必须位于策略之后
+const CLASH_RULE_PARAMS = new Set(['no-resolve', 'src']);
+
 function mapRule(rule, ruleProviderMap) {
     const type = String(rule.type || '').toUpperCase();
     if (!type) return null;
     if (type === 'MATCH' || type === 'FINAL') return `MATCH,${rule.policy}`;
-    if (type === 'GEOIP') return `GEOIP,${rule.value || 'CN'},${rule.policy}`;
+    const params = (rule.extras || [])
+        .map((extra) => String(extra).toLowerCase())
+        .filter((extra) => CLASH_RULE_PARAMS.has(extra));
+    const target = [rule.policy, ...params].join(',');
+    if (type === 'GEOIP') return `GEOIP,${rule.value || 'CN'},${target}`;
     if (type === 'RULE-SET') {
         const providerName = ruleProviderMap.get(rule.value);
-        return `RULE-SET,${providerName || rule.value},${rule.policy}`;
+        return `RULE-SET,${providerName || rule.value},${target}`;
     }
-    return `${type},${rule.value},${rule.policy}`;
+    return `${type},${rule.value},${target}`;
 }
 
 export function renderClashFromTemplateModel(model, options = {}) {

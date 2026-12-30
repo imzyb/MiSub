@@ -89,3 +89,49 @@ describe('Mihomo mrs rule providers', () => {
         expect(listProvider.path.endsWith('.list')).toBe(true);
     });
 });
+
+describe('Mihomo rule params in ini rulesets', () => {
+    it('moves no-resolve from an mrs ruleset url to the RULE-SET rule', () => {
+        const parsed = render([
+            'ruleset=🇨🇳 国内直连,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/cn.mrs,no-resolve',
+        ]);
+
+        const [[name, provider]] = Object.entries(parsed['rule-providers']);
+
+        expect(provider.url.endsWith('/geo/geoip/cn.mrs')).toBe(true);
+        expect(provider.format).toBe('mrs');
+        expect(provider.behavior).toBe('ipcidr');
+        expect(parsed.rules).toContain(`RULE-SET,${name},🇨🇳 国内直连,no-resolve`);
+    });
+
+    it('keeps no-resolve and src on inline rules', () => {
+        const parsed = render([
+            'ruleset=🇨🇳 国内直连,[]GEOIP,CN,no-resolve',
+            'ruleset=🇨🇳 国内直连,[]IP-CIDR,10.0.0.0/8,no-resolve',
+            'ruleset=🇨🇳 国内直连,[]IP-CIDR,192.168.1.2/32,src',
+        ]);
+
+        expect(parsed.rules).toEqual([
+            'GEOIP,CN,🇨🇳 国内直连,no-resolve',
+            'IP-CIDR,10.0.0.0/8,🇨🇳 国内直连,no-resolve',
+            'IP-CIDR,192.168.1.2/32,🇨🇳 国内直连,src',
+            'MATCH,🚀 节点选择',
+        ]);
+    });
+
+    it('leaves rulesets without params and other commas in the url unchanged', () => {
+        const parsed = render([
+            'ruleset=🇨🇳 国内直连,https://example.com/rules/a,b.yaml',
+            'ruleset=🇨🇳 国内直连,[]GEOIP,CN',
+        ]);
+
+        const [[name, provider]] = Object.entries(parsed['rule-providers']);
+
+        expect(provider.url).toBe('https://example.com/rules/a,b.yaml');
+        expect(parsed.rules).toEqual([
+            `RULE-SET,${name},🇨🇳 国内直连`,
+            'GEOIP,CN,🇨🇳 国内直连',
+            'MATCH,🚀 节点选择',
+        ]);
+    });
+});

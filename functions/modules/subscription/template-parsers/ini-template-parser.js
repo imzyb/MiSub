@@ -95,13 +95,18 @@ function parseAclRuleSetLine(line, { isChinaClient = false } = {}) {
         };
     }
 
+    // URL 末尾的 ,no-resolve / ,src 是规则参数，不属于规则源地址
+    const params = source.match(/(?:,(?:no-resolve|src))+$/i)?.[0] || '';
+
     return {
         type: 'rule-set',
         // 按请求方地理位置解析模板规则源下载链路（国内 gh-proxy 加速 / 国外直连）
-        value: pinRemoteRuleUrl(source, { isChinaClient }),
+        value: pinRemoteRuleUrl(source.slice(0, source.length - params.length), {
+            isChinaClient,
+        }),
         policy,
         source: 'remote',
-        extras: [],
+        extras: params.split(',').filter(Boolean),
     };
 }
 
