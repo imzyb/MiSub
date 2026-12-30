@@ -583,7 +583,10 @@ dns-server = 119.29.29.29, 223.5.5.5, system`);
     sections.push(`[Proxy Group]\n${proxyGroupLines.join('\n')}`);
 
     // Surge [Rule]
-    const builtinRuleLines = getBuiltinRules(levelKey, 'surge', options);
+    // Surge 不支持 MATCH；末尾已有 FINAL 兜底规则。
+    const builtinRuleLines = getBuiltinRules(levelKey, 'surge', options).filter(
+        (line) => !line.startsWith('MATCH,')
+    );
     const ruleLines = [
         '# 基础分流',
         'DOMAIN-SUFFIX,localhost,DIRECT',

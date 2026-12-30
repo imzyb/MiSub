@@ -124,6 +124,57 @@ describe('handleMisubRequest regression coverage', () => {
         }
     });
 
+    it.each(['base', 'std', 'full', 'relay'])(
+        'generates a valid Surge catch-all rule for the %s built-in rule level',
+        async (level) => {
+            const adapter = createStorageAdapter({
+                settings: {
+                    mytoken: 'stable-token',
+                    enableFlagEmoji: false,
+                    enableTrafficNode: false,
+                },
+                subscriptions: [
+                    {
+                        id: 'sub-a',
+                        name: 'Airport',
+                        url: 'https://airport.example/sub',
+                        enabled: true,
+                    },
+                ],
+            });
+            createAdapter.mockReturnValue(adapter);
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async () => new Response('trojan://pass@example.com:443#HK'))
+            );
+            const logSpy = silenceExpectedRequestLogs();
+            try {
+                const { handleMisubRequest } =
+                    await import('../../functions/modules/subscription/main-handler.js');
+                const response = await handleMisubRequest({
+                    request: new Request(
+                        `https://misub.example/stable-token?target=surge&ver=4&builtin=1&level=${level}&refresh=1`,
+                        {
+                            headers: { 'User-Agent': 'Surge' },
+                        }
+                    ),
+                    env: {},
+                    waitUntil: vi.fn(),
+                });
+                const text = await response.text();
+                const lines = text.trim().split('\n');
+                expect(response.status).toBe(200);
+                expect(lines[0]).toMatch(/^#!MANAGED-CONFIG /);
+                expect(lines.filter((line) => line.startsWith('MATCH,'))).toEqual([]);
+                const finalRule = `FINAL,${level === 'relay' ? '🌍 总出口' : '🚀 节点选择'},dns-failed`;
+                expect(lines.filter((line) => line.startsWith('FINAL,'))).toEqual([finalRule]);
+                expect(lines.at(-1)).toBe(finalRule);
+            } finally {
+                logSpy.mockRestore();
+            }
+        }
+    );
+
     it('uses the real storage adapter for per-subscription protective node cache', async () => {
         const subscriptions = [
             {
