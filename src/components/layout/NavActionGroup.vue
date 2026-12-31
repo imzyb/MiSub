@@ -89,7 +89,7 @@
 </script>
 
 <template>
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center justify-end gap-2 max-w-full ml-auto">
         <router-link
             v-if="canShowExplore"
             to="/explore"
@@ -101,6 +101,7 @@
         </router-link>
 
         <button
+            type="button"
             v-if="showPublicFeedback"
             @click="handlePublicFeedback"
             :class="buildBtnClass('neutral')"
@@ -118,6 +119,7 @@
 
         <template v-if="isLoggedIn">
             <button
+                type="button"
                 v-if="showSettings"
                 @click="emit('openSettings')"
                 :class="buildBtnClass('neutral')"
@@ -128,6 +130,7 @@
             </button>
 
             <button
+                type="button"
                 @click="emit('toggleLayout')"
                 :class="buildBtnClass('neutral')"
                 :title="t('actions.toggleLayout')"
@@ -137,6 +140,7 @@
             </button>
 
             <button
+                type="button"
                 @click="emit('logout')"
                 :class="buildBtnClass('danger')"
                 :title="t('actions.logout')"

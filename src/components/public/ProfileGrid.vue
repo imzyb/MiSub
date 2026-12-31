@@ -1,23 +1,14 @@
 <script setup>
-    import { computed } from 'vue';
+    import { computed, ref } from 'vue';
     import ProfileCard from './ProfileCard.vue';
     import HeroProfileCard from './HeroProfileCard.vue';
+    import { useI18n } from '../../i18n/index.js';
 
     const props = defineProps({
-        profiles: {
-            type: Array,
-            default: () => [],
-        },
-        isQrExpanded: {
-            type: Function,
-            required: true,
-        },
-        profileToken: {
-            type: String,
-            default: 'profiles',
-        },
+        profiles: { type: Array, default: () => [] },
+        isQrExpanded: { type: Function, required: true },
+        profileToken: { type: String, default: 'profiles' },
     });
-
     const emit = defineEmits([
         'quick-import',
         'toggle-qr',
@@ -26,12 +17,19 @@
         'download-qr',
         'register-canvas',
     ]);
-
-    // 计算布局类型
-    const isSingleProfile = computed(() => props.profiles.length === 1);
-    const isTwoProfiles = computed(() => props.profiles.length === 2);
-
-    // 动态网格类
+    const { t } = useI18n();
+    const searchQuery = ref('');
+    const filteredProfiles = computed(() => {
+        const query = searchQuery.value.trim().toLocaleLowerCase();
+        if (!query) return props.profiles;
+        return props.profiles.filter((profile) =>
+            [profile.name, profile.description]
+                .filter(Boolean)
+                .some((value) => String(value).toLocaleLowerCase().includes(query))
+        );
+    });
+    const isSingleProfile = computed(() => filteredProfiles.value.length === 1);
+    const isTwoProfiles = computed(() => filteredProfiles.value.length === 2);
     const gridClass = computed(() => {
         if (isSingleProfile.value) return 'grid grid-cols-1 gap-8 w-full';
         if (isTwoProfiles.value) return 'grid grid-cols-1 md:grid-cols-2 gap-8 w-full';
@@ -40,40 +38,55 @@
 </script>
 
 <template>
-    <!-- 单卡片：响应式布局 -->
-    <div v-if="isSingleProfile">
-        <!-- 移动端：使用原卡片布局 -->
+    <div v-if="profiles.length > 1" class="mb-6 flex justify-end">
+        <label class="sr-only" for="public-profile-search">{{ t('common.search') }}</label>
+        <input
+            id="public-profile-search"
+            v-model="searchQuery"
+            type="search"
+            :placeholder="t('common.search')"
+            class="w-full max-w-sm rounded-xl border border-gray-200 bg-white/80 px-4 py-3 text-sm text-gray-900 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
+        />
+    </div>
+
+    <div
+        v-if="filteredProfiles.length === 0"
+        role="status"
+        class="py-12 text-center text-gray-500 dark:text-gray-400"
+    >
+        {{ t('publicProfiles.empty') }}
+    </div>
+
+    <div v-else-if="isSingleProfile">
         <div class="block md:hidden max-w-md mx-auto">
             <ProfileCard
-                :profile="profiles[0]"
-                :is-qr-expanded="isQrExpanded(profiles[0].id)"
-                @quick-import="emit('quick-import', profiles[0])"
-                @toggle-qr="emit('toggle-qr', profiles[0])"
-                @preview="emit('preview', profiles[0])"
-                @copy-link="emit('copy-link', profiles[0])"
-                @download-qr="emit('download-qr', profiles[0])"
+                :profile="filteredProfiles[0]"
+                :is-qr-expanded="isQrExpanded(filteredProfiles[0].id)"
+                @quick-import="emit('quick-import', filteredProfiles[0])"
+                @toggle-qr="emit('toggle-qr', filteredProfiles[0])"
+                @preview="emit('preview', filteredProfiles[0])"
+                @copy-link="emit('copy-link', filteredProfiles[0])"
+                @download-qr="emit('download-qr', filteredProfiles[0])"
                 @register-canvas="(id, el) => emit('register-canvas', id, el)"
             />
         </div>
-        <!-- 桌面端：使用 Hero 样式 -->
         <div class="hidden md:block w-full">
             <HeroProfileCard
-                :profile="profiles[0]"
-                :is-qr-expanded="isQrExpanded(profiles[0].id)"
-                @quick-import="emit('quick-import', profiles[0])"
-                @toggle-qr="emit('toggle-qr', profiles[0])"
-                @preview="emit('preview', profiles[0])"
-                @copy-link="emit('copy-link', profiles[0])"
-                @download-qr="emit('download-qr', profiles[0])"
+                :profile="filteredProfiles[0]"
+                :is-qr-expanded="isQrExpanded(filteredProfiles[0].id)"
+                @quick-import="emit('quick-import', filteredProfiles[0])"
+                @toggle-qr="emit('toggle-qr', filteredProfiles[0])"
+                @preview="emit('preview', filteredProfiles[0])"
+                @copy-link="emit('copy-link', filteredProfiles[0])"
+                @download-qr="emit('download-qr', filteredProfiles[0])"
                 @register-canvas="(id, el) => emit('register-canvas', id, el)"
             />
         </div>
     </div>
 
-    <!-- 多卡片：网格布局 -->
     <div v-else :class="gridClass">
         <ProfileCard
-            v-for="profile in profiles"
+            v-for="profile in filteredProfiles"
             :key="profile.id"
             :profile="profile"
             :is-qr-expanded="isQrExpanded(profile.id)"

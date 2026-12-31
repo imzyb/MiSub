@@ -13,8 +13,9 @@
 
 <template>
     <button
+        type="button"
         @click="toggleLocale"
-        class="nav-action-btn nav-action-btn-neutral rounded-full"
+        class="nav-action-btn nav-action-btn-neutral nav-action-focus rounded-full"
         :title="isZh ? t('common.switchToEnglish') : t('common.switchToChinese')"
         :aria-label="isZh ? t('common.switchToEnglish') : t('common.switchToChinese')"
     >

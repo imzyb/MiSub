@@ -33,13 +33,15 @@
                 :style="{ zIndex: 'var(--z-modal)' }"
                 role="dialog"
                 aria-modal="true"
+                :aria-labelledby="`qr-dialog-title-${profile.id}`"
             >
                 <div
-                    class="relative bg-white dark:bg-gray-800 misub-radius-lg p-8 shadow-2xl max-w-sm w-full mx-4 transform transition-all border border-gray-100 dark:border-gray-700"
+                    class="qr-overlay-panel relative bg-white dark:bg-gray-800 misub-radius-lg p-8 shadow-2xl max-w-sm w-[calc(100vw-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto mx-4 transform transition-all border border-gray-100 dark:border-gray-700"
                     @click.stop
                 >
                     <!-- Close Button -->
                     <button
+                        type="button"
                         @click="emit('close')"
                         class="absolute top-4 right-4 w-10 h-10 flex items-center justify-center rounded-full bg-gray-50 dark:bg-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors"
                         :aria-label="t('common.close')"
@@ -55,7 +57,10 @@
                     </button>
 
                     <div class="flex flex-col items-center pt-2">
-                        <h4 class="text-xl font-bold text-gray-900 dark:text-white mb-2">
+                        <h4
+                            :id="`qr-dialog-title-${profile.id}`"
+                            class="text-xl font-bold text-gray-900 dark:text-white mb-2"
+                        >
                             {{ profile.name }}
                         </h4>
                         <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">
@@ -63,7 +68,7 @@
                         </p>
 
                         <div
-                            class="bg-white p-3 misub-radius-lg shadow-inner border border-gray-100 w-64 h-64 flex items-center justify-center"
+                            class="bg-white p-3 misub-radius-lg shadow-inner border border-gray-100 w-[min(16rem,calc(100vw-4rem))] aspect-square flex items-center justify-center"
                         >
                             <canvas
                                 :ref="
@@ -76,6 +81,7 @@
                         </div>
 
                         <button
+                            type="button"
                             @click="emit('download')"
                             class="mt-8 w-full flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-bold text-white bg-primary-600 hover:bg-primary-700 misub-radius-lg transition-all shadow-lg shadow-primary-600/20 active:scale-95"
                         >

@@ -81,6 +81,7 @@
                 <!-- 3. Action Column (Right) -->
                 <div class="flex-shrink-0 w-full lg:w-auto flex flex-col gap-3 min-w-[200px]">
                     <button
+                        type="button"
                         @click="emit('quick-import', profile)"
                         class="group flex w-full items-center justify-center rounded-lg bg-primary-600 px-6 py-3.5 font-semibold text-white transition-colors hover:bg-primary-700"
                     >
@@ -90,6 +91,7 @@
 
                     <div class="grid grid-cols-2 gap-3">
                         <button
+                            type="button"
                             @click="emit('preview', profile)"
                             class="flex items-center justify-center rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
                         >
@@ -97,6 +99,7 @@
                             {{ t('public.preview') }}
                         </button>
                         <button
+                            type="button"
                             @click="emit('copy-link', profile)"
                             class="flex items-center justify-center rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
                         >
@@ -106,6 +109,7 @@
                     </div>
 
                     <button
+                        type="button"
                         @click="emit('toggle-qr', profile)"
                         class="mt-1 flex items-center justify-center gap-2 cursor-pointer text-xs text-gray-500 dark:text-gray-400 hover:text-primary-500 transition-colors w-full bg-transparent border-0"
                     >

@@ -57,6 +57,7 @@
 
             <!-- QR Toggle (Small Top Right) -->
             <button
+                type="button"
                 @click.stop="emit('toggle-qr', profile)"
                 class="rounded-lg border border-gray-200 p-2 text-gray-500 dark:text-gray-400 transition-colors hover:bg-gray-50 hover:text-primary-600 dark:border-gray-700 dark:hover:bg-white/10 dark:hover:text-primary-400"
                 :title="t('actions.showQrCode')"
@@ -83,6 +84,7 @@
         >
             <!-- Primary Action: Import -->
             <button
+                type="button"
                 @click="emit('quick-import', profile)"
                 class="flex flex-1 items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-700"
                 :aria-label="t('public.quickImportSubscription')"
@@ -93,6 +95,7 @@
 
             <!-- Secondary Actions -->
             <button
+                type="button"
                 @click="emit('preview', profile)"
                 class="rounded-lg border border-gray-200 p-2.5 text-gray-500 transition-colors hover:bg-gray-50 hover:text-primary-600 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-primary-400"
                 :title="t('public.previewNodes')"
@@ -102,6 +105,7 @@
             </button>
 
             <button
+                type="button"
                 @click="emit('copy-link', profile)"
                 class="rounded-lg border border-gray-200 p-2.5 text-gray-500 transition-colors hover:bg-gray-50 hover:text-primary-600 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-primary-400"
                 :title="t('actions.copyLink')"

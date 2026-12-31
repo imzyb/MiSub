@@ -47,9 +47,13 @@
 
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="safe-top-inset">
-                <div class="flex justify-between items-center h-16 md:h-[76px]">
+                <div
+                    class="flex flex-wrap justify-between items-center gap-x-1 gap-y-2 min-h-16 py-2 md:min-h-[76px]"
+                >
                     <BrandLogo
                         v-if="!hideBranding"
+                        class="max-sm:[&_.nav-brand-text]:hidden"
+                        :aria-label="t('app.home')"
                         :to="isLoggedIn ? '/dashboard' : '/'"
                         text-size-class="text-lg"
                         :icon-size="32"

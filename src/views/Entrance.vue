@@ -95,9 +95,17 @@
 <style scoped>
     .entrance-container {
         width: 100%;
-        min-height: 80vh;
+        min-height: calc(100dvh - 8rem);
+        padding: clamp(1rem, 5vh, 3rem) 0 2rem;
+        box-sizing: border-box;
         display: flex;
         justify-content: center;
         align-items: center;
+    }
+
+    @media (max-height: 700px) {
+        .entrance-container {
+            align-items: flex-start;
+        }
     }
 </style>

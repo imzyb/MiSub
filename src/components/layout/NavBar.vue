@@ -40,7 +40,7 @@
 <template>
     <header
         :aria-label="t('nav.top')"
-        class="app-nav-bar md:hidden sticky top-0 z-50 flex items-center justify-between px-4 py-2.5 w-full bg-white/90 dark:bg-slate-950/88 backdrop-blur-xl border-b border-gray-200/60 dark:border-white/10 shadow-sm transition-all duration-300"
+        class="app-nav-bar md:hidden sticky top-0 z-50 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 w-full bg-white/90 dark:bg-slate-950/88 backdrop-blur-xl border-b border-gray-200/60 dark:border-white/10 shadow-sm transition-all duration-300"
     >
         <BrandLogo to="/dashboard" text-size-class="text-lg" :icon-size="32" />
 
@@ -60,18 +60,22 @@
         class="app-nav-bar hidden md:block sticky top-0 z-50 w-full bg-white/90 dark:bg-slate-950/88 backdrop-blur-xl border-b border-gray-200/60 dark:border-white/10 transition-all duration-300"
     >
         <div
-            class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 md:h-[76px] flex items-center justify-between"
+            class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-[76px] py-3 xl:py-0 flex flex-wrap xl:flex-nowrap gap-x-4 gap-y-2 items-center justify-between"
         >
-            <div class="shrink-0 pr-5">
+            <div class="shrink-0">
                 <BrandLogo to="/dashboard" text-size-class="text-lg" :icon-size="32" />
             </div>
 
-            <nav :aria-label="t('nav.main')" class="nav-tab-shell">
+            <nav
+                :aria-label="t('nav.main')"
+                class="nav-tab-shell order-last w-full justify-center xl:order-none xl:w-auto"
+            >
                 <router-link
                     v-for="item in navItems"
                     :key="item.path"
                     :to="item.path"
-                    class="nav-tab group"
+                    :aria-current="isActive(item.path) ? 'page' : undefined"
+                    class="nav-tab group shrink-0 whitespace-nowrap"
                     :class="isActive(item.path) ? 'nav-tab-active' : 'nav-tab-inactive'"
                 >
                     <div v-if="isActive(item.path)" class="nav-tab-active-pill"></div>
@@ -87,7 +91,7 @@
                 </router-link>
             </nav>
 
-            <div class="flex items-center pl-5 ml-3 gap-2">
+            <div class="flex shrink-0 items-center gap-2">
                 <NavActionGroup
                     :is-logged-in="isLoggedIn"
                     :show-explore="isPublicEnabled"
@@ -109,6 +113,7 @@
                 :key="item.path"
                 :to="item.path"
                 class="nav-mobile-item"
+                :aria-current="isActive(item.path) ? 'page' : undefined"
                 :class="isActive(item.path) ? 'nav-mobile-item-active' : 'nav-mobile-item-inactive'"
             >
                 <span class="nav-mobile-icon-wrap">

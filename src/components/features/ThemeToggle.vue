@@ -11,8 +11,9 @@
 
 <template>
     <button
+        type="button"
         @click="toggleTheme"
-        class="nav-action-btn nav-action-btn-neutral rounded-full"
+        class="nav-action-btn nav-action-btn-neutral nav-action-focus rounded-full"
         :title="theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')"
         :aria-label="theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')"
         :aria-pressed="theme === 'dark'"

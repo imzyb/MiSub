@@ -132,6 +132,9 @@
                         :placeholder="t('login.passwordPlaceholder')"
                         autocomplete="current-password"
                         :disabled="isLoading"
+                        aria-controls="login-password-error"
+                        :aria-invalid="error ? 'true' : 'false'"
+                        :aria-describedby="error ? 'login-password-error' : undefined"
                         class="w-full bg-transparent border misub-radius-lg py-3.5 pl-11 pr-12 outline-none transition-all duration-300 disabled:opacity-50"
                         :class="[
                             error
@@ -182,6 +185,8 @@
                     <transition name="fade">
                         <p
                             v-if="error"
+                            id="login-password-error"
+                            role="alert"
                             class="absolute top-full mt-2 left-0 right-0 text-center text-xs text-red-500 font-bold tracking-wide flex items-center justify-center gap-1"
                         >
                             {{ error }}
