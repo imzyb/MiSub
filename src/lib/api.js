@@ -4,6 +4,10 @@
 
 import { api, APIError } from './http.js';
 import { t } from '../i18n/index.js';
+import { createStorageCache } from '../utils/cache-helper.js';
+import { TIMING } from '../constants/timing.js';
+
+const dataCache = createStorageCache('misub_data_cache', TIMING.CACHE_TTL_MS);
 
 /**
  * 统一的 API 错误处理辅助函数
@@ -199,7 +203,11 @@ export async function fetchPublicConfig() {
 
 export async function saveSettings(settings) {
     try {
-        return await api.post('/api/settings', settings);
+        const result = await api.post('/api/settings', settings);
+        if (result?.success) {
+            dataCache.clear();
+        }
+        return result;
     } catch (error) {
         return handleApiError(error, 'saveSettings');
     }

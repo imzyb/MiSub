@@ -132,4 +132,21 @@ describe('external api route boundaries', () => {
         expect(response.status).toBe(405);
         expect(body.error.code).toBe('method_not_allowed');
     });
+
+    it('returns a JSON 400 response for malformed encoded path parameters', async () => {
+        const env = createEnv({
+            externalApi: { enabled: true, tokens: [{ name: 'default', token: 'misub_ok' }] },
+        });
+
+        const response = await handleApiRequest(
+            createRequest('/profiles/%E0%A4%A', { token: 'misub_ok' }),
+            env
+        );
+        const body = await response.json();
+
+        expect(response.status).toBe(400);
+        expect(response.headers.get('content-type')).toContain('application/json');
+        expect(body.success).toBe(false);
+        expect(body.error.code).toBe('invalid_path_parameter');
+    });
 });

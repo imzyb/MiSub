@@ -29,6 +29,7 @@ export function useSubscriptions(markDirty) {
     const refreshError = ref(false);
     const lastRefreshAt = ref(null);
     const isRefreshing = ref(false);
+    const refreshVersions = new Map();
     const filteredSubscriptions = computed(() => {
         const query = searchQuery.value.trim().toLowerCase();
         if (!query) return subscriptions.value;
@@ -122,22 +123,30 @@ export function useSubscriptions(markDirty) {
         if (!subToUpdate) return false;
         // Double check URL just in case
         if (!subToUpdate.url.startsWith('http')) return false;
-
+        const requestUrl = subToUpdate.url;
+        const requestVersion = (refreshVersions.get(subId) || 0) + 1;
+        refreshVersions.set(subId, requestVersion);
         if (!isInitialLoad) {
             subToUpdate.isUpdating = true;
         }
 
         // 添加超时保护:如果30秒后仍在更新状态,强制重置
         const timeoutId = setTimeout(() => {
-            if (subToUpdate.isUpdating) {
+            const current = subscriptions.value.find((sub) => sub.id === subId);
+            if (
+                current &&
+                refreshVersions.get(subId) === requestVersion &&
+                current.url === requestUrl &&
+                current.isUpdating
+            ) {
                 console.warn(
-                    `[handleUpdateNodeCount] Timeout protection triggered for ${subToUpdate.name}`
+                    `[handleUpdateNodeCount] Timeout protection triggered for ${current.name}`
                 );
-                subToUpdate.isUpdating = false;
+                current.isUpdating = false;
                 if (!isInitialLoad) {
                     showToast(
                         t('subscriptions.updateTimeoutReset', {
-                            name: subToUpdate.name || t('subscriptions.fallbackName'),
+                            name: current.name || t('subscriptions.fallbackName'),
                         }),
                         'warning'
                     );
@@ -147,7 +156,7 @@ export function useSubscriptions(markDirty) {
 
         try {
             const result = await fetchNodeCount(
-                subToUpdate.url,
+                requestUrl,
                 subToUpdate.fetchProxy,
                 Boolean(subToUpdate.plusAsSpace),
                 subToUpdate.customUserAgent
@@ -157,6 +166,14 @@ export function useSubscriptions(markDirty) {
             clearTimeout(timeoutId);
 
             // 检查是否成功
+            const current = subscriptions.value.find((sub) => sub.id === subId);
+            if (
+                !current ||
+                refreshVersions.get(subId) !== requestVersion ||
+                current.url !== requestUrl
+            ) {
+                return false;
+            }
             if (!result.success) {
                 const subscriptionName = subToUpdate.name || t('subscriptions.fallbackName');
                 let userMessage = t('subscriptions.updateFailed', { name: subscriptionName });
@@ -196,10 +213,10 @@ export function useSubscriptions(markDirty) {
                 );
 
                 // 重要: 记录错误到本地对象中(非持久化,仅用于UI展示,直到下次持久化保存)
-                subToUpdate.lastError = result.error;
-                if (subToUpdate.enableNodeCache !== true) {
-                    subToUpdate.nodeCount = 0;
-                    subToUpdate.userInfo = null;
+                current.lastError = result.error;
+                if (current.enableNodeCache !== true) {
+                    current.nodeCount = 0;
+                    current.userInfo = null;
                     if (!isInitialLoad) {
                         markDirty();
                         void dataStore.saveData();
@@ -210,11 +227,11 @@ export function useSubscriptions(markDirty) {
 
             // 成功获取数据
             const data = result.data.data || result.data; // 兼容后端返回结构
-            subToUpdate.nodeCount = data.count || 0;
-            subToUpdate.userInfo = data.userInfo || null;
-            subToUpdate.lastError = null; // 成功后清除错误状态
+            current.nodeCount = data.count || 0;
+            current.userInfo = data.userInfo || null;
+            current.lastError = null; // 成功后清除错误状态
             // 记录这条订阅最后一次成功更新的时间（Dashboard「上次更新」取所有订阅的最大值）
-            subToUpdate.lastUpdate = new Date().toISOString();
+            current.lastUpdate = new Date().toISOString();
 
             if (!isInitialLoad) {
                 showToast(
@@ -246,7 +263,10 @@ export function useSubscriptions(markDirty) {
             }
             return false;
         } finally {
-            if (subToUpdate) subToUpdate.isUpdating = false;
+            const current = subscriptions.value.find((sub) => sub.id === subId);
+            if (current && refreshVersions.get(subId) === requestVersion) {
+                current.isUpdating = false;
+            }
         }
     }
 
@@ -262,6 +282,8 @@ export function useSubscriptions(markDirty) {
         const originalSub = subscriptions.value.find((s) => s.id === updatedSub.id);
         if (originalSub) {
             const urlChanged = originalSub.url !== updatedSub.url;
+            if (urlChanged)
+                refreshVersions.set(updatedSub.id, (refreshVersions.get(updatedSub.id) || 0) + 1);
             dataStore.updateSubscription(updatedSub.id, updatedSub);
 
             if (urlChanged) {

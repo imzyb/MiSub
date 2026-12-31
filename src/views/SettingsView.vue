@@ -32,6 +32,7 @@
 
     const activeTab = ref('basic');
     const route = useRoute();
+    const reloadPage = () => window.location.reload();
 
     // --- Dashboard deep-link focus (?focus=mytoken / profileToken) ---
     // The dashboard's "去设置 Token" buttons land here with `?focus=`. Without
@@ -125,7 +126,7 @@
             :handle-reset="handleReset"
             layout-class="h-full"
             @save="handleSave"
-            @reload-now="() => window.location.reload()"
+            @reload-now="reloadPage"
             @migrate="handleOpenMigrationModal"
         />
 

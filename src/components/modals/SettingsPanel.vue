@@ -22,6 +22,7 @@
     } = useSettingsLogic();
 
     const activeTab = ref('basic');
+    const reloadPage = () => window.location.reload();
 
     // 组件挂载时加载设置
     onMounted(() => {
@@ -55,7 +56,7 @@
             always-show-header
             layout-class="h-full !shadow-none !border-0 !rounded-none !bg-transparent"
             @save="handleSave"
-            @reload-now="() => window.location.reload()"
+            @reload-now="reloadPage"
             @migrate="showMigrationModal = true"
         />
 

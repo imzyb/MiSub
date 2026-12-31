@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { StorageFactory, DataMigrator } from '../../functions/storage-adapter.js';
+import { StorageFactory, DataMigrator, SettingsCache } from '../../functions/storage-adapter.js';
 
 function createKVMock(initialData = {}) {
     const store = new Map(Object.entries(initialData));
@@ -106,6 +106,31 @@ function createD1Mock({
 }
 
 describe('Storage adapter row-level APIs', () => {
+    it('isolates settings cache by the actual D1 and KV binding combination', async () => {
+        SettingsCache.clear();
+        const makeKv = (value) => ({
+            async get() {
+                return JSON.stringify(value);
+            },
+            async put() {},
+            async delete() {},
+            async list() {
+                return { keys: [] };
+            },
+        });
+        const db1 = createD1Mock();
+        const db2 = createD1Mock();
+        const kv1 = makeKv({ siteName: 'one' });
+        const kv2 = makeKv({ siteName: 'two' });
+
+        const first = await SettingsCache.get({ MISUB_DB: db1, MISUB_KV: kv1 });
+        const sameBindings = await SettingsCache.get({ MISUB_DB: db1, MISUB_KV: kv1 });
+        const differentBindings = await SettingsCache.get({ MISUB_DB: db2, MISUB_KV: kv2 });
+
+        expect(first).toEqual({ siteName: 'one' });
+        expect(sameBindings).toEqual(first);
+        expect(differentBindings).toEqual({ siteName: 'two' });
+    });
     it('supports row-level subscription/profile lookup on KV adapter', async () => {
         const kv = createKVMock({
             misub_subscriptions_v1: JSON.stringify([
@@ -338,5 +363,32 @@ describe('Storage adapter row-level APIs', () => {
             id: 'profile-legacy',
             name: 'Legacy Profile',
         });
+    });
+    it('deletes mixed legacy and row-level records while preserving other legacy items', async () => {
+        const d1 = createD1Mock({
+            subscriptions: [
+                { id: 'main', items: [{ id: 'sub-legacy' }, { id: 'sub-keep' }] },
+                { id: 'sub-legacy', name: 'Row duplicate' },
+                { id: 'sub-keep', name: 'Keep' },
+            ],
+            profiles: [
+                { id: 'main', items: [{ id: 'profile-legacy' }, { id: 'profile-keep' }] },
+                { id: 'profile-legacy', customId: 'legacy-alias', name: 'Row duplicate' },
+                { id: 'profile-keep', name: 'Keep' },
+            ],
+        });
+        d1.prepare('INSERT OR REPLACE INTO subscriptions (id, data) VALUES (?, ?)')
+            .bind('main', JSON.stringify([{ id: 'sub-legacy' }, { id: 'sub-keep' }]))
+            .run();
+        d1.prepare('INSERT OR REPLACE INTO profiles (id, data) VALUES (?, ?)')
+            .bind('main', JSON.stringify([{ id: 'profile-legacy' }, { id: 'profile-keep' }]))
+            .run();
+        const adapter = StorageFactory.createAdapter({ MISUB_DB: d1 }, 'd1');
+
+        await adapter.deleteSubscriptionById('sub-legacy');
+        await adapter.deleteProfileById('legacy-alias');
+
+        expect((await adapter.getAllSubscriptions()).map((item) => item.id)).toEqual(['sub-keep']);
+        expect((await adapter.getAllProfiles()).map((item) => item.id)).toEqual(['profile-keep']);
     });
 });

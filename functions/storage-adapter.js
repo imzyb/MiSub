@@ -128,7 +128,11 @@ async function migrateSnapshotChunkColumn(d1Db) {
 }
 
 /** 按字节把节点数组切成若干 JSON 数组字符串 */
-export function splitNodesIntoChunks(nodes, maxBytes = SNAPSHOT_CHUNK_BYTES, maxChunks = MAX_SNAPSHOT_CHUNKS) {
+export function splitNodesIntoChunks(
+    nodes,
+    maxBytes = SNAPSHOT_CHUNK_BYTES,
+    maxChunks = MAX_SNAPSHOT_CHUNKS
+) {
     const encoder = new TextEncoder();
     const byteLength = (text) => encoder.encode(text).length;
     const chunks = [];
@@ -190,7 +194,9 @@ async function migrateLegacySnapshotTable(d1Db) {
         }
 
         await d1Db
-            .prepare('ALTER TABLE subscription_node_snapshots RENAME TO subscription_node_snapshots_legacy')
+            .prepare(
+                'ALTER TABLE subscription_node_snapshots RENAME TO subscription_node_snapshots_legacy'
+            )
             .run();
         for (const statement of SNAPSHOT_TABLE_DDL) {
             await d1Db.prepare(statement).run();
@@ -726,12 +732,46 @@ class D1StorageAdapter {
     }
 
     async deleteSubscriptionById(id) {
+        return this._deleteD1ItemById('subscriptions', id);
+    }
+
+    async _deleteD1ItemById(table, requestedId) {
+        const collection = await this.readCollectionStrictly(
+            table === 'profiles' ? DATA_KEYS.PROFILES : DATA_KEYS.SUBSCRIPTIONS
+        );
+        const item = collection.find(
+            (entry) =>
+                entry?.id === requestedId ||
+                (table === 'profiles' &&
+                    (entry?.customId === requestedId || entry?.linkId === requestedId))
+        );
+        const realId = item?.id || requestedId;
+        const mainRow = await this.db
+            .prepare(`SELECT data FROM ${table} WHERE id = ?`)
+            .bind('main')
+            .first();
+        let removedFromLegacy = false;
+        if (mainRow) {
+            const parsed = JSON.parse(mainRow.data);
+            if (Array.isArray(parsed)) {
+                const filtered = parsed.filter((entry) => entry?.id !== realId);
+                removedFromLegacy = filtered.length !== parsed.length;
+                if (removedFromLegacy) {
+                    await this.db
+                        .prepare(
+                            `INSERT OR REPLACE INTO ${table} (id, data, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)`
+                        )
+                        .bind('main', JSON.stringify(filtered))
+                        .run();
+                }
+            }
+        }
         const result = await this.db
-            .prepare('DELETE FROM subscriptions WHERE id = ?')
-            .bind(id)
+            .prepare(`DELETE FROM ${table} WHERE id = ?`)
+            .bind(realId)
             .run();
-        invalidateD1CollectionCache(this.db, 'subscriptions');
-        return Boolean(result?.success);
+        invalidateD1CollectionCache(this.db, table);
+        return removedFromLegacy || Boolean(result?.success);
     }
 
     async putProfile(item) {
@@ -749,9 +789,7 @@ class D1StorageAdapter {
     }
 
     async deleteProfileById(id) {
-        const result = await this.db.prepare('DELETE FROM profiles WHERE id = ?').bind(id).run();
-        invalidateD1CollectionCache(this.db, 'profiles');
-        return Boolean(result?.success);
+        return this._deleteD1ItemById('profiles', id);
     }
 
     async getSubscriptionsByIds(ids = []) {
@@ -976,7 +1014,9 @@ export class D1NodeStore {
 
         // 先做版本预检：旧结果直接放弃，避免"分片已换、主行未换"的错位
         const current = await this.db
-            .prepare('SELECT last_attempt_at FROM subscription_node_snapshots WHERE subscription_id = ?')
+            .prepare(
+                'SELECT last_attempt_at FROM subscription_node_snapshots WHERE subscription_id = ?'
+            )
             .bind(subscriptionId)
             .first();
         if (current && attemptAt && String(current.last_attempt_at || '') > String(attemptAt)) {
@@ -984,7 +1024,9 @@ export class D1NodeStore {
         }
 
         const hasNodesArray = Array.isArray(snapshot.nodes);
-        const chunks = hasNodesArray ? splitNodesIntoChunks(snapshot.nodes) : [snapshot.nodesJson || '[]'];
+        const chunks = hasNodesArray
+            ? splitNodesIntoChunks(snapshot.nodes)
+            : [snapshot.nodesJson || '[]'];
         const useChunks = hasNodesArray && chunks.length > 1;
         const inlineJson = useChunks ? '[]' : chunks[0] || '[]';
 
@@ -1167,23 +1209,37 @@ function resolveKV(env) {
     return null;
 }
 
-let _globalSettingsCache = {
-    data: null,
-    timestamp: 0,
-};
+let _settingsCaches = new Map();
 const SETTINGS_CACHE_TTL_MS = 10 * 1000; // 10秒缓存过时
+
+function getSettingsCacheKey(env) {
+    return [env?.MISUB_DB || null, resolveKV(env) || null];
+}
+
+function getSettingsCache(env) {
+    const [database, kv] = getSettingsCacheKey(env);
+    let byKv = _settingsCaches.get(database);
+    if (!byKv) {
+        byKv = new Map();
+        _settingsCaches.set(database, byKv);
+    }
+    let entry = byKv.get(kv);
+    if (!entry) {
+        entry = { data: null, timestamp: 0 };
+        byKv.set(kv, entry);
+    }
+    return entry;
+}
 
 export class SettingsCache {
     /**
      * 带内存缓存的设置读取
      */
     static async get(env) {
+        const cache = getSettingsCache(env);
         const now = Date.now();
-        if (
-            _globalSettingsCache.data &&
-            now - _globalSettingsCache.timestamp < SETTINGS_CACHE_TTL_MS
-        ) {
-            return _globalSettingsCache.data;
+        if (cache.data && now - cache.timestamp < SETTINGS_CACHE_TTL_MS) {
+            return cache.data;
         }
 
         try {
@@ -1208,8 +1264,8 @@ export class SettingsCache {
             }
 
             if (settings) {
-                _globalSettingsCache.data = settings;
-                _globalSettingsCache.timestamp = now;
+                cache.data = settings;
+                cache.timestamp = now;
                 return settings;
             }
         } catch (error) {
@@ -1223,7 +1279,7 @@ export class SettingsCache {
      * 在更新设置后主动清除缓存
      */
     static clear() {
-        _globalSettingsCache = { data: null, timestamp: 0 };
+        _settingsCaches = new Map();
     }
 }
 

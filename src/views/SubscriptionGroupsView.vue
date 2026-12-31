@@ -104,6 +104,23 @@
         updateSubscription,
     });
 
+    const renameAirportGroup = (ids, name, requestedGroupId) => {
+        const selectedIds = Array.isArray(ids) ? ids : [];
+        const groupId =
+            selectedIds
+                .map(
+                    (id) =>
+                        subscriptions.value.find((sub) => sub.id === id)?.airportIdentity?.groupId
+                )
+                .find(Boolean) || requestedGroupId;
+        const allIds = groupId
+            ? subscriptions.value
+                  .filter((sub) => sub.airportIdentity?.groupId === groupId)
+                  .map((sub) => sub.id)
+            : selectedIds;
+        renameGroup(allIds, name, requestedGroupId);
+    };
+
     // 应用识别到的机场名（来自订阅响应头 / 官网标题）
     const handleApplyDetectedName = (subscriptionId, name) => {
         const target = String(name || '').trim();
@@ -228,7 +245,7 @@
             @qrcode="handleQRCode"
             @update-search="subscriptionSearchQuery = $event"
             @applyDetectedName="handleApplyDetectedName"
-            @rename-group="renameGroup"
+            @rename-group="renameAirportGroup"
             @assign-airport-group="setGroupIdentity"
             @split-airport-group="setGroupIdentity"
             @reset-group="resetIdentity"

@@ -224,9 +224,19 @@
                 // Format date for input[type=date]
                 if (profileCopy.expiresAt) {
                     try {
-                        profileCopy.expiresAt = new Date(profileCopy.expiresAt)
-                            .toISOString()
-                            .split('T')[0];
+                        // Date-only values already represent a local calendar day.
+                        // ISO timestamps must be converted back to local fields.
+                        if (!/^\d{4}-\d{2}-\d{2}$/.test(profileCopy.expiresAt)) {
+                            const date = new Date(profileCopy.expiresAt);
+                            if (Number.isNaN(date.getTime())) {
+                                throw new RangeError('Invalid expiration date');
+                            }
+                            profileCopy.expiresAt = [
+                                String(date.getFullYear()).padStart(4, '0'),
+                                String(date.getMonth() + 1).padStart(2, '0'),
+                                String(date.getDate()).padStart(2, '0'),
+                            ].join('-');
+                        }
                     } catch (e) {
                         console.error('Error parsing expiresAt date:', e);
                         profileCopy.expiresAt = '';
@@ -317,9 +327,8 @@
         const profileToSave = JSON.parse(JSON.stringify(localProfile.value));
         if (profileToSave.expiresAt) {
             try {
-                // Set time to the end of the selected day in local time, then convert to ISO string
-                const date = new Date(profileToSave.expiresAt);
-                date.setHours(23, 59, 59, 999);
+                const [year, month, day] = profileToSave.expiresAt.split('-').map(Number);
+                const date = new Date(year, month - 1, day, 23, 59, 59, 999);
                 profileToSave.expiresAt = date.toISOString();
             } catch (e) {
                 console.error('Error processing expiresAt date:', e);

@@ -71,9 +71,9 @@
         rootDomain.value ? lookupDomainName(rootDomain.value) : ''
     );
 
-    // 展示优先级：用户记住的名称 > 响应头自报名称 > 本次识别结果
+    // 展示优先级：用户记住的名称 > 本次识别结果 > 响应头自报名称
     const effectiveDetectedName = computed(
-        () => rememberedName.value || detectedName.value || localDetectedName.value
+        () => rememberedName.value || localDetectedName.value || detectedName.value
     );
 
     // 单条删除必须二次确认：卡片上的删除图标在触屏（尤其平板/触屏本）上
@@ -92,13 +92,13 @@
 
     const handleDetect = async () => {
         if (detecting.value || !rootDomain.value) return;
+        const requestUrl = props.misub.url;
         detecting.value = true;
         try {
-            const result = await api.post('/api/detect_airport_name', { url: props.misub.url });
+            const result = await api.post('/api/detect_airport_name', { url: requestUrl });
             const name = String(result?.name || '').trim();
-            if (name) {
+            if (name && props.misub.url === requestUrl) {
                 localDetectedName.value = name;
-                emit('applyDetectedName', name);
             }
         } catch {
             /* 识别失败静默处理，不影响其他功能 */

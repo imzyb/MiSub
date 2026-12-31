@@ -45,6 +45,89 @@ export const useDataStore = defineStore('data', () => {
         ruleTemplates: [],
     };
 
+    function clone(value) {
+        if (value === undefined) return undefined;
+        return JSON.parse(JSON.stringify(value));
+    }
+
+    function isEqual(left, right) {
+        if (Object.is(left, right)) return true;
+        if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+        if (Array.isArray(left) !== Array.isArray(right)) return false;
+        const leftKeys = Object.keys(left);
+        const rightKeys = Object.keys(right);
+        if (leftKeys.length !== rightKeys.length) return false;
+        return leftKeys.every((key) => Object.hasOwn(right, key) && isEqual(left[key], right[key]));
+    }
+
+    function mergeInFlight(base, current, server) {
+        if (isEqual(current, base)) return clone(server);
+        if (Array.isArray(base) && Array.isArray(current) && Array.isArray(server)) {
+            const records =
+                base.every((item) => item && item.id != null) &&
+                current.every((item) => item && item.id != null) &&
+                server.every((item) => item && item.id != null);
+            if (records) {
+                const baseById = new Map(base.map((item) => [item.id, item]));
+                const currentById = new Map(current.map((item) => [item.id, item]));
+                const serverById = new Map(server.map((item) => [item.id, item]));
+                const merged = current.map((item) => {
+                    const original = baseById.get(item.id);
+                    const saved = serverById.get(item.id);
+                    if (!original || !saved) return clone(item);
+                    return mergeInFlight(original, item, saved);
+                });
+                for (const saved of server) {
+                    if (!baseById.has(saved.id) && !currentById.has(saved.id))
+                        merged.push(clone(saved));
+                }
+                return merged;
+            }
+        }
+        if (
+            base &&
+            current &&
+            server &&
+            typeof base === 'object' &&
+            typeof current === 'object' &&
+            typeof server === 'object' &&
+            !Array.isArray(base) &&
+            !Array.isArray(current) &&
+            !Array.isArray(server)
+        ) {
+            const result = {};
+            const keys = new Set([
+                ...Object.keys(base),
+                ...Object.keys(current),
+                ...Object.keys(server),
+            ]);
+            keys.forEach((key) => {
+                const inBase = Object.hasOwn(base, key);
+                const inCurrent = Object.hasOwn(current, key);
+                const inServer = Object.hasOwn(server, key);
+                if (!inCurrent) {
+                    if (inServer && !inBase) result[key] = clone(server[key]);
+                    return;
+                }
+                if (!inBase || !inServer) {
+                    result[key] = inCurrent ? clone(current[key]) : clone(server[key]);
+                    return;
+                }
+                result[key] = mergeInFlight(base[key], current[key], server[key]);
+            });
+            return result;
+        }
+        return clone(current);
+    }
+
+    function withoutTransientRefreshState(data) {
+        return {
+            subscriptions: data.subscriptions.map(({ isUpdating, ...sub }) => sub),
+            profiles: data.profiles,
+            ruleTemplates: data.ruleTemplates,
+        };
+    }
+
     // --- Actions ---
 
     // Data Hydration (avoid re-fetching if passed from outside)
@@ -146,6 +229,11 @@ export const useDataStore = defineStore('data', () => {
                     return normalizedProfile;
                 }),
             };
+            const saveBaseline = clone({
+                subscriptions: subscriptions.value,
+                profiles: profiles.value,
+                ruleTemplates: ruleTemplates.value,
+            });
 
             const result = await api.post('/api/misubs', payload);
 
@@ -153,17 +241,29 @@ export const useDataStore = defineStore('data', () => {
                 throw new Error(result.message || t('store.saveFailed'));
             }
 
-            // Update local state with backend response (Source of Truth)
-            if (result.data) {
-                if (result.data.misubs) subscriptions.value = result.data.misubs;
-                if (result.data.profiles) profiles.value = result.data.profiles;
-            }
-
-            updateSnapshot();
+            const savedData = {
+                subscriptions: result.data?.misubs || saveBaseline.subscriptions,
+                profiles: result.data?.profiles || saveBaseline.profiles,
+                ruleTemplates: saveBaseline.ruleTemplates,
+            };
+            const currentData = {
+                subscriptions: subscriptions.value,
+                profiles: profiles.value,
+                ruleTemplates: ruleTemplates.value,
+            };
+            const mergedData = mergeInFlight(saveBaseline, currentData, savedData);
+            subscriptions.value = mergedData.subscriptions;
+            profiles.value = mergedData.profiles;
+            ruleTemplates.value = mergedData.ruleTemplates;
+            lastSavedData = clone(savedData);
+            const comparableCurrentData = withoutTransientRefreshState(currentData);
+            const comparableBaseline = withoutTransientRefreshState(saveBaseline);
+            const changedDuringSave = !isEqual(comparableCurrentData, comparableBaseline);
 
             showToast(t('store.dataSaved'), 'success');
             lastUpdated.value = new Date();
-            clearDirty();
+            if (changedDuringSave) markDirty();
+            else clearDirty();
             saveState.value = 'success';
 
             // Auto reset idle state
@@ -175,12 +275,12 @@ export const useDataStore = defineStore('data', () => {
 
             // Update cache with the most recent merged data
             dataCache.set({
-                misubs: subscriptions.value.map((s) => {
+                misubs: savedData.subscriptions.map((s) => {
                     const { isUpdating, ...rest } = s;
                     return rest;
                 }),
-                profiles: profiles.value,
-                ruleTemplates: ruleTemplates.value,
+                profiles: savedData.profiles,
+                ruleTemplates: savedData.ruleTemplates,
                 config: settingsStore.config,
             });
 
