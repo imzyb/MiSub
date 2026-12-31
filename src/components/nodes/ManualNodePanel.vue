@@ -47,6 +47,8 @@
         'ping-all',
         'sort-by-latency',
         'manage-groups',
+        'set-group-filter',
+        'batch-delete-nodes',
     ]);
 
     const isSelectionMode = ref(false);

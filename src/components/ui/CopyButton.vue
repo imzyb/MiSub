@@ -56,7 +56,7 @@
     });
 
     const sizeClass = computed(() => {
-        if (isIconOnly.value) return props.size === 'sm' ? 'h-8 w-8' : 'h-9 w-9';
+        if (isIconOnly.value) return props.size === 'sm' ? 'h-10 w-10' : 'h-11 w-11';
         const pad = props.size === 'sm' ? 'px-3 text-xs' : 'px-3.5 text-sm';
         const height = props.size === 'sm' ? 'h-9' : 'h-10';
         return `${height} ${pad}`;
@@ -121,7 +121,12 @@
             viewBox="0 0 24 24"
             aria-hidden="true"
         >
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+            <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M5 13l4 4L19 7"
+            />
         </svg>
         <svg
             v-else
@@ -139,6 +144,8 @@
             />
         </svg>
         <span v-if="!isIconOnly" class="whitespace-nowrap">{{ displayLabel }}</span>
-        <span class="sr-only" aria-live="polite">{{ copied ? t('settings.copiedShort') : '' }}</span>
+        <span class="sr-only" aria-live="polite">{{
+            copied ? t('settings.copiedShort') : ''
+        }}</span>
     </button>
 </template>

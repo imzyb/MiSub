@@ -278,7 +278,7 @@
 </script>
 
 <template>
-    <div class="space-y-6">
+    <div class="dashboard-view min-w-0 space-y-6 [overflow-wrap:anywhere]">
         <div v-if="isLoading" class="p-4">
             <SkeletonLoader type="dashboard" />
         </div>
@@ -293,9 +293,11 @@
                 <div
                     class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4"
                 >
-                    <div class="min-w-0">
+                    <div class="min-w-0 w-full lg:flex-1">
                         <div class="flex flex-wrap items-center gap-2">
-                            <h1 class="text-2xl font-bold text-gray-900 dark:text-white">
+                            <h1
+                                class="min-w-0 [overflow-wrap:anywhere] text-xl sm:text-2xl font-bold text-gray-900 dark:text-white"
+                            >
                                 {{ t('dashboard.title') }}
                             </h1>
                             <span
@@ -319,8 +321,9 @@
 
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full lg:w-auto">
                         <button
+                            type="button"
                             @click="showLogModal = true"
-                            class="min-h-11 flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium bg-white/80 text-gray-700 hover:bg-white dark:bg-white/[0.04] dark:text-gray-300 dark:hover:bg-white/[0.07] misub-radius-lg transition-colors border border-gray-200/80 dark:border-white/10"
+                            class="min-w-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 min-h-11 flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium bg-white/80 text-gray-700 hover:bg-white dark:bg-white/[0.04] dark:text-gray-300 dark:hover:bg-white/[0.07] misub-radius-lg transition-colors border border-gray-200/80 dark:border-white/10"
                         >
                             <svg
                                 xmlns="http://www.w3.org/2000/svg"
@@ -339,14 +342,16 @@
                             {{ t('dashboard.actions.viewLog') }}
                         </button>
                         <button
+                            type="button"
                             @click="openBulkImportModal"
-                            class="min-h-11 px-4 py-2.5 text-sm font-medium bg-gray-100/80 text-gray-800 hover:bg-gray-200/80 dark:bg-white/[0.04] dark:text-gray-200 dark:hover:bg-white/[0.07] misub-radius-lg transition-colors border border-transparent dark:border-white/10"
+                            class="min-w-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 min-h-11 px-4 py-2.5 text-sm font-medium bg-gray-100/80 text-gray-800 hover:bg-gray-200/80 dark:bg-white/[0.04] dark:text-gray-200 dark:hover:bg-white/[0.07] misub-radius-lg transition-colors border border-transparent dark:border-white/10"
                         >
                             {{ t('dashboard.actions.bulkImport') }}
                         </button>
                         <button
+                            type="button"
                             @click="handleAddProfile"
-                            class="min-h-11 px-4 py-2.5 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 misub-radius-lg transition-colors shadow-sm shadow-primary-500/20"
+                            class="min-w-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 min-h-11 px-4 py-2.5 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 misub-radius-lg transition-colors shadow-sm shadow-primary-500/20"
                         >
                             {{ t('dashboard.actions.addProfile') }}
                         </button>
@@ -428,7 +433,7 @@
                                     <button
                                         v-if="item.actionLabel"
                                         type="button"
-                                        class="min-h-10 rounded-[var(--misub-radius-md)] border border-current/20 bg-white/60 px-3 py-2 text-sm font-semibold hover:bg-white/90 dark:bg-white/10 dark:hover:bg-white/15 transition-colors"
+                                        class="min-w-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 min-h-11 rounded-[var(--misub-radius-md)] border border-current/20 bg-white/60 px-3 py-2 text-sm font-semibold hover:bg-white/90 dark:bg-white/10 dark:hover:bg-white/15 transition-colors"
                                         @click="handleHealthAction(item)"
                                     >
                                         {{ item.actionLabel }}
@@ -436,14 +441,14 @@
                                     <button
                                         v-if="item.secondaryActionLabel"
                                         type="button"
-                                        class="min-h-10 rounded-[var(--misub-radius-md)] border border-current/15 px-3 py-2 text-sm font-semibold opacity-80 hover:opacity-100 transition-opacity"
+                                        class="min-w-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 min-h-11 rounded-[var(--misub-radius-md)] border border-current/15 px-3 py-2 text-sm font-semibold opacity-80 hover:opacity-100 transition-opacity"
                                         @click="handleHealthSecondaryAction(item)"
                                     >
                                         {{ item.secondaryActionLabel }}
                                     </button>
                                     <button
                                         type="button"
-                                        class="min-h-10 rounded-[var(--misub-radius-md)] px-3 py-2 text-sm font-medium opacity-60 hover:opacity-100 transition-opacity"
+                                        class="min-w-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 min-h-11 rounded-[var(--misub-radius-md)] px-3 py-2 text-sm font-medium opacity-60 hover:opacity-100 transition-opacity"
                                         :title="t('dashboard.health.dismissItem')"
                                         :aria-label="t('dashboard.health.dismissItem')"
                                         data-testid="health-item-dismiss"
@@ -456,7 +461,7 @@
                             <button
                                 v-if="hiddenHealthItemsCount > 0 || showAllHealthItems"
                                 type="button"
-                                class="min-h-10 justify-self-start rounded-[var(--misub-radius-md)] border border-gray-200/80 bg-white/70 px-3 py-2 text-sm font-semibold text-gray-600 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10 transition-colors"
+                                class="min-w-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 min-h-11 justify-self-start rounded-[var(--misub-radius-md)] border border-gray-200/80 bg-white/70 px-3 py-2 text-sm font-semibold text-gray-600 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10 transition-colors"
                                 @click="showAllHealthItems = !showAllHealthItems"
                             >
                                 {{
@@ -480,7 +485,7 @@
                         <button
                             v-if="dismissedHealthItemsCount > 0"
                             type="button"
-                            class="justify-self-start text-sm font-medium text-gray-500 underline decoration-dotted underline-offset-4 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors"
+                            class="min-w-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 min-h-11 min-w-11 px-3 py-2 justify-self-start text-sm font-medium text-gray-500 underline decoration-dotted underline-offset-4 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors"
                             data-testid="health-items-restore"
                             @click="restoreDismissedHealthItems"
                         >

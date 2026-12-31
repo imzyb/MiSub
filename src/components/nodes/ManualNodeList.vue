@@ -85,7 +85,6 @@
         };
         return styles[p] || styles['unknown'];
     });
-
 </script>
 
 <template>
@@ -99,14 +98,20 @@
         @click="isSelectionMode ? emit('toggle-select') : null"
     >
         <!-- Mobile Layout -->
-        <div class="w-full sm:hidden">
+        <div class="w-full min-w-0 lg:hidden">
             <div class="flex items-start gap-3">
                 <div v-if="isSelectionMode" class="shrink-0 mt-0.5">
                     <div
-                        class="w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors"
+                        role="checkbox"
+                        tabindex="0"
+                        :aria-checked="isSelected"
+                        :aria-label="node.name || t('manualNodes.unnamed')"
+                        @keydown.space.prevent.stop="emit('toggle-select')"
+                        @keydown.enter.prevent.stop="emit('toggle-select')"
+                        class="flex h-11 w-11 items-center justify-center rounded-full border-2 transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
                         :class="
                             isSelected
-                                ? 'bg-indigo-50 border-indigo-500'
+                                ? 'bg-indigo-500 border-indigo-500'
                                 : 'border-gray-300 dark:border-gray-600'
                         "
                     >
@@ -135,7 +140,7 @@
                 </div>
 
                 <div class="flex-1 min-w-0">
-                    <div class="flex items-start justify-between gap-2">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
                         <div class="flex items-center gap-2 flex-wrap min-w-0">
                             <div
                                 class="inline-block shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold"
@@ -143,20 +148,23 @@
                             >
                                 {{ protocolStyle.text }}
                             </div>
-                            <div
+                            <button
+                                type="button"
+                                :title="node.group"
                                 v-if="node.group"
                                 class="max-w-[100px] cursor-pointer truncate rounded-md bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 transition-colors hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700"
                                 @click.stop="$emit('filter-group', node.group)"
                             >
                                 {{ node.group }}
-                            </div>
+                            </button>
                         </div>
 
                         <!-- Header Actions for Mobile -->
                         <div v-if="!isSelectionMode" class="flex shrink-0 items-center gap-0.5">
                             <button
+                                type="button"
                                 @click.stop="emit('ping')"
-                                class="rounded-md p-2 text-gray-500 dark:text-gray-400 transition-colors hover:bg-green-500/10 hover:text-green-500"
+                                class="flex h-11 w-11 items-center justify-center rounded-md text-gray-500 dark:text-gray-400 transition-colors hover:bg-green-500/10 hover:text-green-500"
                                 :title="t('actions.ping')"
                                 :aria-label="t('actions.ping')"
                                 :disabled="isPinging"
@@ -184,8 +192,9 @@
                                 @click.stop
                             />
                             <button
+                                type="button"
                                 @click.stop="emit('edit')"
-                                class="rounded-md p-2 text-gray-500 dark:text-gray-400 transition-colors hover:bg-gray-500/10 hover:text-gray-600 dark:hover:text-gray-200"
+                                class="flex h-11 w-11 items-center justify-center rounded-md text-gray-500 dark:text-gray-400 transition-colors hover:bg-gray-500/10 hover:text-gray-600 dark:hover:text-gray-200"
                                 :title="t('actions.edit')"
                                 :aria-label="t('actions.edit')"
                             >
@@ -205,8 +214,9 @@
                                 </svg>
                             </button>
                             <button
+                                type="button"
                                 @click.stop="emit('delete')"
-                                class="rounded-md p-2 text-gray-500 dark:text-gray-400 transition-colors hover:bg-red-500/10 hover:text-red-500"
+                                class="flex h-11 w-11 items-center justify-center rounded-md text-gray-500 dark:text-gray-400 transition-colors hover:bg-red-500/10 hover:text-red-500"
                                 :title="t('actions.delete')"
                                 :aria-label="t('actions.delete')"
                             >
@@ -230,7 +240,7 @@
 
                     <div class="flex flex-row items-center gap-2 mt-1">
                         <p
-                            class="flex-1 break-words text-sm font-semibold leading-snug text-gray-900 dark:text-white"
+                            class="min-w-0 flex-1 [overflow-wrap:anywhere] text-sm font-semibold leading-snug text-gray-900 dark:text-white"
                             :title="node.name"
                         >
                             {{ node.name || t('manualNodes.unnamed') }}
@@ -280,7 +290,9 @@
                         </div>
                     </div>
 
-                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400 font-mono">
+                    <p
+                        class="mt-1 [overflow-wrap:anywhere] text-xs text-gray-500 dark:text-gray-400 font-mono"
+                    >
                         {{ hostAndPort.host || 'N/A' }}:{{ hostAndPort.port || 'N/A' }}
                     </p>
                 </div>
@@ -289,19 +301,25 @@
 
         <!-- Desktop Layout -->
         <div
-            class="hidden w-full items-center gap-4 sm:grid"
+            class="hidden min-w-0 w-full items-center gap-4 lg:grid"
             :class="[
                 isSelectionMode
-                    ? 'grid-cols-[auto_auto_auto_auto_1fr_1fr_auto_auto]'
-                    : 'grid-cols-[auto_auto_auto_1fr_1fr_auto_auto]',
+                    ? 'grid-cols-[auto_auto_auto_auto_minmax(0,1fr)_minmax(0,1fr)_auto]'
+                    : 'grid-cols-[auto_auto_auto_minmax(0,1fr)_minmax(0,1fr)_auto_auto]',
             ]"
         >
             <div v-if="isSelectionMode" class="shrink-0">
                 <div
-                    class="w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors"
+                    role="checkbox"
+                    tabindex="0"
+                    :aria-checked="isSelected"
+                    :aria-label="node.name || t('manualNodes.unnamed')"
+                    @keydown.space.prevent.stop="emit('toggle-select')"
+                    @keydown.enter.prevent.stop="emit('toggle-select')"
+                    class="flex h-11 w-11 items-center justify-center rounded-full border-2 transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
                     :class="
                         isSelected
-                            ? 'bg-indigo-50 border-indigo-500'
+                            ? 'bg-indigo-500 border-indigo-500'
                             : 'border-gray-300 dark:border-gray-600'
                     "
                 >
@@ -329,12 +347,15 @@
                 </span>
             </div>
 
-            <div
+            <button
+                type="button"
+                :title="node.group"
+                @click.stop="emit('filter-group', node.group)"
                 v-if="node.group"
                 class="max-w-[140px] truncate rounded-md bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400"
             >
                 {{ node.group }}
-            </div>
+            </button>
             <div v-else class="text-[10px] text-gray-500 dark:text-gray-400">-</div>
 
             <div
@@ -414,6 +435,7 @@
                 class="shrink-0 flex items-center gap-1 hover-reveal-lg transition-opacity duration-200"
             >
                 <button
+                    type="button"
                     @click.stop="emit('ping')"
                     class="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md p-2 text-gray-500 dark:text-gray-400 transition-colors hover:bg-green-500/10 hover:text-green-500 lg:min-h-0 lg:min-w-0"
                     :title="t('actions.ping')"
@@ -444,6 +466,7 @@
                     @click.stop
                 />
                 <button
+                    type="button"
                     @click.stop="emit('edit')"
                     class="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md p-2 text-gray-500 dark:text-gray-400 transition-colors hover:bg-gray-500/10 hover:text-gray-600 dark:hover:text-gray-200 lg:min-h-0 lg:min-w-0"
                     :title="t('actions.edit')"
@@ -465,6 +488,7 @@
                     </svg>
                 </button>
                 <button
+                    type="button"
                     @click.stop="emit('delete')"
                     class="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md p-2 text-gray-500 dark:text-gray-400 transition-colors hover:bg-red-500/10 hover:text-red-500 lg:min-h-0 lg:min-w-0"
                     :title="t('actions.delete')"

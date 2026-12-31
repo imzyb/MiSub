@@ -43,9 +43,12 @@
 </script>
 
 <template>
-    <nav class="grid grid-cols-2 gap-2 p-1 md:flex md:flex-col md:space-y-1 md:gap-0 md:p-0">
+    <nav
+        :aria-label="t('settings.title')"
+        class="flex w-full min-w-0 flex-nowrap gap-2 overflow-x-auto p-1 md:flex-col md:space-y-1 md:gap-0 md:overflow-x-visible md:overflow-y-auto md:p-0"
+    >
         <template v-for="(group, groupIndex) in tabGroups" :key="group.id">
-            <!-- 分组标题只在桌面端显示；移动端保持两列紧凑网格 -->
+            <!-- 分组标题只在桌面端显示；移动端导航在单行内横向滚动 -->
             <p
                 class="hidden md:block px-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400"
                 :class="
@@ -59,8 +62,10 @@
             <button
                 v-for="tab in group.tabs"
                 :key="tab.id"
+                type="button"
+                :aria-current="activeTab === tab.id ? 'page' : undefined"
                 @click="emit('update:activeTab', tab.id)"
-                class="relative flex items-center justify-center md:justify-start px-4 py-3 text-sm font-medium misub-radius-lg transition-all duration-200"
+                class="relative flex shrink-0 items-center justify-center whitespace-nowrap px-3 py-3 text-sm font-medium misub-radius-lg transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 md:justify-start md:px-4"
                 :class="
                     activeTab === tab.id
                         ? 'bg-primary-600 text-white shadow-sm shadow-primary-500/25 border border-white/10'

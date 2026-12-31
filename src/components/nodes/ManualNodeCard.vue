@@ -107,7 +107,7 @@
 
 <template>
     <div
-        class="group relative flex min-h-[88px] items-center justify-between gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-primary-500/5 dark:border-white/10 dark:bg-gray-900/70"
+        class="group relative flex flex-wrap min-w-0 min-h-[88px] items-center justify-between gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-primary-500/5 dark:border-white/10 dark:bg-gray-900/70"
         :class="{
             'opacity-50 grayscale': !node.enabled && !isSelectionMode,
             'ring-2 ring-primary-500 bg-primary-50 dark:bg-primary-900/10':
@@ -117,9 +117,18 @@
         @click="isSelectionMode ? emit('toggle-select') : null"
     >
         <!-- Selection Checkbox -->
-        <div v-if="isSelectionMode" class="shrink-0 mr-1">
+        <div
+            v-if="isSelectionMode"
+            class="flex h-11 w-11 shrink-0 items-center justify-center mr-1"
+        >
             <div
-                class="w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors"
+                role="checkbox"
+                tabindex="0"
+                :aria-checked="isSelected"
+                :aria-label="node.name || t('manualNodes.unnamed')"
+                @keydown.space.prevent.stop="emit('toggle-select')"
+                @keydown.enter.prevent.stop="emit('toggle-select')"
+                class="h-6 w-6 rounded-full border-2 flex items-center justify-center transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
                 :class="
                     isSelected
                         ? 'bg-primary-500 border-primary-500'
@@ -142,16 +151,17 @@
             </div>
         </div>
 
-        <div class="flex items-center gap-2 overflow-hidden flex-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-2 flex-1 min-w-0">
             <!-- Group Badge -->
-            <div
+            <button
+                type="button"
                 v-if="node.group"
-                class="max-w-[90px] shrink-0 truncate rounded-md bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 transition-colors hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700"
+                class="min-h-11 max-w-[140px] shrink-0 truncate rounded-md bg-gray-100 px-2 py-2 text-[10px] font-medium text-gray-500 transition-colors hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700"
                 :title="node.group"
                 @click.stop="$emit('filter-group', node.group)"
             >
                 {{ node.group }}
-            </div>
+            </button>
 
             <div
                 class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold"
@@ -160,7 +170,7 @@
                 {{ protocolStyle.text }}
             </div>
             <p
-                class="min-w-0 flex-1 truncate text-sm font-semibold text-gray-900 dark:text-white"
+                class="order-first basis-full min-w-0 truncate text-sm font-semibold text-gray-900 dark:text-white"
                 :title="node.name"
             >
                 {{ node.name || t('manualNodes.unnamed') }}
@@ -219,6 +229,7 @@
             class="shrink-0 flex items-center gap-1 hover-reveal-md transition-opacity duration-200"
         >
             <button
+                type="button"
                 @click.stop="emit('ping')"
                 class="flex h-10 w-10 items-center justify-center rounded-md text-gray-500 dark:text-gray-400 transition-colors hover:bg-green-500/10 hover:text-green-500 sm:h-11 sm:w-11"
                 :title="t('actions.ping')"
@@ -242,6 +253,7 @@
                 </svg>
             </button>
             <button
+                type="button"
                 @click.stop="emit('edit')"
                 class="flex h-10 w-10 items-center justify-center rounded-md text-gray-500 dark:text-gray-400 transition-colors hover:bg-gray-500/10 hover:text-gray-600 dark:hover:text-gray-200 sm:h-11 sm:w-11"
                 :title="t('actions.edit')"
@@ -263,6 +275,7 @@
                 </svg>
             </button>
             <button
+                type="button"
                 @click.stop="emit('delete')"
                 class="flex h-10 w-10 items-center justify-center rounded-md text-gray-500 dark:text-gray-400 transition-colors hover:bg-red-500/10 hover:text-red-500 sm:h-11 sm:w-11"
                 :title="t('actions.delete')"

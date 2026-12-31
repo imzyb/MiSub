@@ -9,7 +9,7 @@
     >
         <!-- Sidebar -->
         <aside
-            class="md:w-56 shrink-0 border-b md:border-b-0 md:border-r border-gray-100/80 dark:border-white/10 p-2 md:p-3 overflow-y-auto"
+            class="w-full min-w-0 md:w-56 shrink-0 border-b md:border-b-0 md:border-r border-gray-100/80 dark:border-white/10 p-2 md:p-3 overflow-y-auto"
         >
             <slot name="sidebar"></slot>
         </aside>
