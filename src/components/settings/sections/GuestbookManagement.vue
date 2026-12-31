@@ -266,13 +266,16 @@
                 <div
                     v-for="msg in filteredMessages"
                     :key="msg.id"
-                    class="p-6 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors"
+                    class="min-w-0 p-4 sm:p-6 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors"
                 >
-                    <div class="flex items-start justify-between mb-2">
-                        <div class="flex items-center gap-3">
-                            <span class="font-medium text-gray-900 dark:text-white">{{
-                                msg.nickname || t('settings.guestbookAnonymous')
-                            }}</span>
+                    <div
+                        class="mb-2 flex min-w-0 flex-col items-start justify-between gap-2 sm:flex-row"
+                    >
+                        <div class="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+                            <span
+                                class="min-w-0 max-w-full [overflow-wrap:anywhere] font-medium text-gray-900 dark:text-white"
+                                >{{ msg.nickname || t('settings.guestbookAnonymous') }}</span
+                            >
                             <span
                                 class="text-xs px-2 py-0.5 rounded border"
                                 :class="
@@ -294,47 +297,55 @@
                                 {{ getStatusLabel(msg.status) }}
                             </span>
                         </div>
-                        <span class="text-xs text-gray-500">{{ formatDate(msg.createdAt) }}</span>
+                        <span class="shrink-0 text-xs text-gray-500">{{
+                            formatDate(msg.createdAt)
+                        }}</span>
                     </div>
 
-                    <div class="mb-4 text-sm text-gray-700 dark:text-gray-300 break-words">
+                    <div
+                        class="mb-4 text-sm text-gray-700 dark:text-gray-300 [overflow-wrap:anywhere]"
+                    >
                         {{ msg.content }}
                     </div>
 
                     <!-- Reply Display -->
                     <div
                         v-if="msg.reply && replyingId !== msg.id"
-                        class="mb-4 ml-4 bg-gray-50 dark:bg-gray-900/50 p-3 misub-radius-lg border-l-4 border-indigo-500"
+                        class="mb-4 min-w-0 sm:ml-4 bg-gray-50 dark:bg-gray-900/50 p-3 misub-radius-lg border-l-4 border-indigo-500"
                     >
                         <div
-                            class="text-xs text-indigo-600 dark:text-indigo-400 font-medium mb-1 flex justify-between"
+                            class="text-xs text-indigo-600 dark:text-indigo-400 font-medium mb-1 flex flex-col gap-1 sm:flex-row sm:justify-between"
                         >
                             <span>{{ t('settings.guestbookAdminReply') }}</span>
                             <span class="text-gray-500 dark:text-gray-400 font-normal">{{
                                 formatDate(msg.replyAt)
                             }}</span>
                         </div>
-                        <div class="text-sm text-gray-600 dark:text-gray-400">{{ msg.reply }}</div>
+                        <div
+                            class="text-sm text-gray-600 dark:text-gray-400 [overflow-wrap:anywhere]"
+                        >
+                            {{ msg.reply }}
+                        </div>
                     </div>
 
                     <!-- Reply Input -->
-                    <div v-if="replyingId === msg.id" class="mb-4 ml-4">
+                    <div v-if="replyingId === msg.id" class="mb-4 min-w-0 sm:ml-4">
                         <textarea
                             v-model="replyContent"
                             rows="3"
                             class="block w-full misub-radius-lg border-gray-300 dark:border-gray-600 shadow-sm focus:border-indigo-500 focus-visible:ring-indigo-500 bg-white dark:bg-gray-700 dark:text-white sm:text-sm"
                             :placeholder="t('settings.guestbookReplyPlaceholder')"
                         ></textarea>
-                        <div class="mt-2 flex justify-end gap-2">
+                        <div class="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                             <button
                                 @click="cancelReply"
-                                class="px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-600 misub-radius-md"
+                                class="w-full px-3 py-1.5 text-xs font-medium sm:w-auto text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-600 misub-radius-md"
                             >
                                 {{ t('actions.cancel') }}
                             </button>
                             <button
                                 @click="submitReply(msg.id)"
-                                class="px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded shadow-sm"
+                                class="w-full px-3 py-1.5 text-xs font-medium sm:w-auto text-white bg-indigo-600 hover:bg-indigo-700 rounded shadow-sm"
                             >
                                 {{ t('settings.guestbookSendReply') }}
                             </button>
@@ -342,11 +353,13 @@
                     </div>
 
                     <!-- Actions -->
-                    <div class="flex items-center gap-4 text-sm">
+                    <div
+                        class="flex flex-col gap-2 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-4"
+                    >
                         <button
                             v-if="!msg.isVisible"
                             @click="handleAction('toggle', msg.id)"
-                            class="text-green-600 hover:text-green-700 font-medium flex items-center gap-1"
+                            class="w-full py-2 sm:w-auto sm:py-0 text-green-600 hover:text-green-700 font-medium flex items-center justify-center gap-1 sm:justify-start"
                         >
                             <svg
                                 class="w-4 h-4"
@@ -372,7 +385,7 @@
                         <button
                             v-else
                             @click="handleAction('toggle', msg.id)"
-                            class="text-orange-600 hover:text-orange-700 font-medium flex items-center gap-1"
+                            class="w-full py-2 sm:w-auto sm:py-0 text-orange-600 hover:text-orange-700 font-medium flex items-center justify-center gap-1 sm:justify-start"
                         >
                             <svg
                                 class="w-4 h-4"
@@ -392,7 +405,7 @@
 
                         <button
                             @click="startReply(msg)"
-                            class="text-indigo-600 hover:text-indigo-700 font-medium flex items-center gap-1"
+                            class="w-full py-2 sm:w-auto sm:py-0 text-indigo-600 hover:text-indigo-700 font-medium flex items-center justify-center gap-1 sm:justify-start"
                         >
                             <svg
                                 class="w-4 h-4"
@@ -412,7 +425,7 @@
 
                         <button
                             @click="handleAction('delete', msg.id)"
-                            class="text-red-600 hover:text-red-700 font-medium flex items-center gap-1 ml-auto"
+                            class="w-full py-2 sm:w-auto sm:py-0 text-red-600 hover:text-red-700 font-medium flex items-center justify-center gap-1 sm:justify-start sm:ml-auto"
                         >
                             <svg
                                 class="w-4 h-4"

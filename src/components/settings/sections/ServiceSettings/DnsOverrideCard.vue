@@ -62,10 +62,12 @@
     <div
         class="rounded-xl border border-gray-100/80 bg-white/90 p-6 shadow-xs dark:border-white/10 dark:bg-gray-900/70 space-y-4"
     >
-        <div class="flex items-center justify-between gap-4">
-            <div class="flex items-center gap-3">
+        <div
+            class="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center sm:gap-4"
+        >
+            <div class="flex min-w-0 items-center gap-3">
                 <div
-                    class="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-500/10"
+                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-500/10"
                 >
                     <svg
                         xmlns="http://www.w3.org/2000/svg"
@@ -82,7 +84,7 @@
                         />
                     </svg>
                 </div>
-                <div>
+                <div class="min-w-0 [overflow-wrap:anywhere]">
                     <h3 class="text-base font-semibold text-gray-900 dark:text-white">
                         {{ t('settings.dnsOverrideTitle') }}
                     </h3>
@@ -93,7 +95,7 @@
             </div>
             <span
                 v-if="hasValue"
-                class="inline-flex items-center rounded-full bg-teal-50 px-2.5 py-0.5 text-[10px] font-semibold text-teal-700 dark:bg-teal-500/15 dark:text-teal-300"
+                class="inline-flex max-w-full shrink-0 self-start items-center [overflow-wrap:anywhere] sm:self-center rounded-full bg-teal-50 px-2.5 py-0.5 text-[10px] font-semibold text-teal-700 dark:bg-teal-500/15 dark:text-teal-300"
             >
                 {{ t('settings.dnsOverrideActive') }}
             </span>
