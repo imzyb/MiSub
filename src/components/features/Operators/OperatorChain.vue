@@ -267,10 +267,12 @@
         <!-- Migration Suggestion Card -->
         <div
             v-if="canMigrate"
-            class="group relative mb-6 overflow-hidden rounded-xl border border-amber-200/50 bg-gradient-to-br from-amber-50 to-orange-50 p-5 dark:border-amber-500/20 dark:from-amber-900/10 dark:to-orange-900/10"
+            class="group relative mb-6 overflow-hidden rounded-xl border border-amber-200/50 bg-gradient-to-br from-amber-50 to-orange-50 p-4 sm:p-5 dark:border-amber-500/20 dark:from-amber-900/10 dark:to-orange-900/10"
         >
-            <div class="relative z-10 flex items-center justify-between gap-4">
-                <div class="flex items-center gap-4">
+            <div
+                class="relative z-10 flex flex-col items-stretch justify-between gap-4 sm:flex-row sm:items-center"
+            >
+                <div class="flex min-w-0 items-center gap-4">
                     <div
                         class="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-lg shadow-amber-500/20"
                     >
@@ -300,7 +302,7 @@
                 </div>
                 <button
                     @click="migrateFromLegacy"
-                    class="whitespace-nowrap rounded-xl bg-amber-500 px-5 py-2 text-[11px] font-bold text-white shadow-md shadow-amber-500/20 transition-all hover:bg-amber-600 active:scale-95"
+                    class="w-full whitespace-nowrap rounded-xl bg-amber-500 px-5 py-2 text-[11px] font-bold text-white shadow-md shadow-amber-500/20 transition-all hover:bg-amber-600 active:scale-95 sm:w-auto"
                 >
                     {{ t('operators.migrateNow') }}
                 </button>

@@ -61,6 +61,28 @@ async function migrate(wrapper) {
 }
 
 describe('operator chain legacy migration', () => {
+    it('迁移提示卡在窄屏纵向排列说明和操作按钮', () => {
+        const wrapper = mountChain(
+            legacyConfig({
+                rename: {
+                    regex: { enabled: true, rules: [{ pattern: 'a', replacement: 'b' }] },
+                    template: { enabled: false, template: '' },
+                    script: { enabled: false, expression: '' },
+                },
+            })
+        );
+        const card = wrapper.find('[class*="bg-gradient-to-br"]');
+        expect(card.exists()).toBe(true);
+        expect(card.classes()).toContain('p-4');
+        expect(card.classes()).toContain('sm:p-5');
+        expect(card.find('.relative.z-10').classes()).toEqual(
+            expect.arrayContaining(['flex-col', 'sm:flex-row'])
+        );
+        expect(card.find('button').classes()).toEqual(
+            expect.arrayContaining(['w-full', 'sm:w-auto'])
+        );
+    });
+
     it('旧脚本改名迁移为受限 DSL，而不是已停用的 code', async () => {
         const wrapper = mountChain(
             legacyConfig({
