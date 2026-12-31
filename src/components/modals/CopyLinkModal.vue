@@ -91,7 +91,7 @@
 </script>
 
 <template>
-    <Modal :show="show" @update:show="close" :show-cancel="false" :show-confirm="false">
+    <Modal :show="show" size="4xl" @update:show="close">
         <template #title>
             <h3 class="text-xl font-bold text-gray-900 dark:text-white">
                 {{ t('copyLink.title') }}
@@ -101,26 +101,40 @@
         <template #body>
             <div class="mt-2" v-if="!baseUrl">
                 <p
+                    role="alert"
                     class="text-red-500 text-sm bg-red-50 dark:bg-red-900/20 p-3 rounded-lg border border-red-200 dark:border-red-800"
                 >
                     {{ t('copyLink.tokenMissingHint') }}
                 </p>
             </div>
-            <div v-else class="space-y-3 mt-4">
-                <p class="text-sm text-gray-500 dark:text-gray-400">
+            <div v-else class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <p class="col-span-full text-sm text-gray-500 dark:text-gray-400">
                     {{ t('copyLink.formatHint') }}
                 </p>
-                <p class="text-xs leading-relaxed text-gray-500 dark:text-gray-400 mb-4">
+                <p
+                    class="col-span-full text-xs leading-relaxed text-gray-500 dark:text-gray-400 mb-1"
+                >
                     {{ t('copyLink.singboxVersionHint') }}
                 </p>
 
-                <div
+                <button
+                    type="button"
                     v-for="client in clients"
                     :key="client.type"
+                    :class="[
+                        'client-copy-row',
+                        'group cursor-pointer flex min-w-0 w-full items-center justify-between gap-3 p-3 text-left',
+                        'border border-gray-200 dark:border-gray-700 rounded-xl',
+                        'hover:bg-primary-50 dark:hover:bg-primary-900/20',
+                        'hover:border-primary-300 dark:hover:border-primary-700',
+                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                        'transition-all duration-200',
+                    ]"
                     @click="copyToClipboard(client.format)"
-                    class="flex items-center justify-between p-3 border border-gray-200 dark:border-gray-700 rounded-xl hover:bg-primary-50 dark:hover:bg-primary-900/20 hover:border-primary-300 dark:hover:border-primary-700 cursor-pointer transition-all duration-200 group"
+                    @keydown.enter.prevent="copyToClipboard(client.format)"
+                    @keydown.space.prevent="copyToClipboard(client.format)"
                 >
-                    <div class="flex items-center gap-3">
+                    <div class="flex min-w-0 items-center gap-3">
                         <div
                             class="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-gray-500 dark:text-gray-400 group-hover:bg-white dark:group-hover:bg-gray-900 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors"
                         >
@@ -139,21 +153,30 @@
                                 />
                             </svg>
                         </div>
-                        <div>
-                            <p
-                                class="font-medium text-gray-900 dark:text-gray-100 group-hover:text-primary-700 dark:group-hover:text-primary-300"
-                            >
+                        <div class="min-w-0">
+                            <p class="break-words font-medium text-gray-900 dark:text-gray-100">
                                 {{ client.name }}
                             </p>
                         </div>
                     </div>
 
-                    <button
-                        class="px-3 py-1 text-sm font-medium text-primary-600 dark:text-primary-400 bg-primary-100 dark:bg-primary-900/30 rounded-lg hover-reveal transition-opacity"
+                    <span
+                        class="shrink-0 px-3 py-1 text-sm font-medium text-primary-600 dark:text-primary-400 bg-primary-100 dark:bg-primary-900/30 rounded-lg"
                     >
                         {{ t('actions.copy') }}
-                    </button>
-                </div>
+                    </span>
+                </button>
+            </div>
+        </template>
+        <template #footer>
+            <div data-copy-link-footer class="flex w-full justify-end">
+                <button
+                    type="button"
+                    class="px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-200 font-semibold text-sm misub-radius-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                    @click="close"
+                >
+                    {{ t('actions.cancel') }}
+                </button>
             </div>
         </template>
     </Modal>

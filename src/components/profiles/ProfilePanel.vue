@@ -204,7 +204,7 @@
                 <div
                     v-for="(profile, index) in displayProfiles"
                     :key="profile.id"
-                    class="list-item-animation"
+                    class="list-item-animation min-w-0 h-full"
                     :style="{ '--delay-index': index + 1 }"
                 >
                     <ProfileCard
