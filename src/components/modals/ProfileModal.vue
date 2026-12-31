@@ -1,5 +1,5 @@
 <script setup>
-    import { ref, watch, computed } from 'vue';
+    import { ref, watch, computed, nextTick } from 'vue';
     import Modal from '../forms/Modal.vue';
     import ProfileForm from './ProfileModal/ProfileForm.vue';
     import SubscriptionSelector from './ProfileModal/SubscriptionSelector.vue';
@@ -33,6 +33,14 @@
     const activeResourceTab = ref('subscriptions');
     const activeManualNodeGroupFilter = ref(null);
     const showAdvanced = ref(false);
+    const validationErrors = ref({});
+    const profileFormRef = ref(null);
+    const resourceTabs = [
+        { id: 'subscriptions', label: 'profileModal.tabSubscriptions', icon: '📡' },
+        { id: 'subProfiles', label: 'profileModal.tabSubProfiles', icon: '🧩' },
+        { id: 'manualNodes', label: 'profileModal.tabManualNodes', icon: '📌' },
+        { id: 'all', label: 'profileModal.tabAll', icon: '⚡' },
+    ];
     const uiText = computed(() => ({
         prefixTitle: t('profileModal.nodeNameVisibility'),
         manualPrefixLabel: t('profileModal.manualPrefixText'),
@@ -323,7 +331,27 @@
         { deep: true, immediate: true }
     );
 
+    watch(
+        () => localProfile.value?.name,
+        (name) => {
+            if (String(name || '').trim()) validationErrors.value.name = undefined;
+        }
+    );
+
+    watch(
+        () => props.show,
+        (show) => {
+            if (show) validationErrors.value = {};
+        }
+    );
+
     const handleConfirm = () => {
+        validationErrors.value = {};
+        if (!String(localProfile.value?.name || '').trim()) {
+            validationErrors.value.name = t('profiles.nameRequired');
+            nextTick(() => profileFormRef.value?.focusNameInput());
+            return;
+        }
         const profileToSave = JSON.parse(JSON.stringify(localProfile.value));
         if (profileToSave.expiresAt) {
             try {
@@ -367,6 +395,30 @@
     const updateSelectedIds = (listName, newIds) => {
         localProfile.value[listName] = newIds;
     };
+
+    const handleResourceTabKeydown = (event, currentId) => {
+        const currentIndex = resourceTabs.findIndex((tab) => tab.id === currentId);
+        if (currentIndex < 0) return;
+
+        let nextIndex;
+        if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+            nextIndex = (currentIndex + 1) % resourceTabs.length;
+        } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+            nextIndex = (currentIndex - 1 + resourceTabs.length) % resourceTabs.length;
+        } else if (event.key === 'Home') {
+            nextIndex = 0;
+        } else if (event.key === 'End') {
+            nextIndex = resourceTabs.length - 1;
+        } else {
+            return;
+        }
+
+        event.preventDefault();
+        activeResourceTab.value = resourceTabs[nextIndex].id;
+        nextTick(() => {
+            document.getElementById(`profile-resource-tab-${resourceTabs[nextIndex].id}`)?.focus();
+        });
+    };
 </script>
 
 <template>
@@ -407,96 +459,66 @@
             </div>
         </template>
         <template #body>
-            <div v-if="localProfile" class="space-y-6">
+            <div
+                v-if="localProfile"
+                class="profile-modal-content space-y-5 sm:space-y-6"
+                :class="{ 'profile-resources-all': activeResourceTab === 'all' }"
+            >
                 <ProfileForm
+                    ref="profileFormRef"
                     :local-profile="localProfile"
                     :show-advanced="showAdvanced"
                     :ui-text="uiText"
                     :prefix-toggle-options="prefixToggleOptions"
                     :group-prefix-toggle-options="groupPrefixToggleOptions"
                     :global-settings="dataStore.settings"
+                    :validation-errors="validationErrors"
                     @toggle-advanced="showAdvanced = !showAdvanced"
                 />
 
                 <!-- 资源类型 Tab 切换栏 -->
-                <div class="border-b border-gray-200 dark:border-gray-700">
+                <div
+                    class="resource-section rounded-xl border border-gray-200 bg-gray-50/70 p-2 dark:border-gray-700/80 dark:bg-gray-800/30"
+                >
                     <nav
-                        class="-mb-px flex space-x-2 sm:space-x-4 overflow-x-auto pb-1"
-                        aria-label="Tabs"
+                        class="flex snap-x touch-pan-x gap-1 overflow-x-auto"
+                        role="tablist"
+                        :aria-label="t('profileModal.selectNodes')"
                     >
                         <button
+                            v-for="tab in resourceTabs"
+                            :id="`profile-resource-tab-${tab.id}`"
+                            :key="tab.id"
                             type="button"
-                            @click="activeResourceTab = 'subscriptions'"
+                            role="tab"
+                            :aria-selected="activeResourceTab === tab.id"
+                            :aria-controls="`profile-resource-panel-${tab.id}`"
+                            :tabindex="activeResourceTab === tab.id ? 0 : -1"
+                            @click="activeResourceTab = tab.id"
+                            @keydown="handleResourceTabKeydown($event, tab.id)"
                             :class="[
-                                activeResourceTab === 'subscriptions'
-                                    ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400'
-                                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200',
-                                'whitespace-nowrap pb-3 px-2 border-b-2 font-medium text-sm flex items-center gap-1.5 transition-colors cursor-pointer',
+                                activeResourceTab === tab.id
+                                    ? 'bg-white text-indigo-700 shadow-sm ring-1 ring-indigo-100 dark:bg-gray-700/80 dark:text-indigo-300 dark:ring-indigo-400/20'
+                                    : 'text-gray-500 hover:bg-white/70 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-700/50 dark:hover:text-gray-200',
+                                'min-h-10 min-w-max snap-start whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60',
                             ]"
                         >
-                            <span>📡 {{ t('profileModal.tabSubscriptions') }}</span>
+                            <span>{{ tab.icon }} {{ t(tab.label) }}</span>
                             <span
-                                v-if="localProfile.subscriptions?.length"
-                                class="ml-1 px-1.5 py-0.2 rounded-full text-xs bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 font-semibold"
+                                v-if="tab.id !== 'all' && localProfile[tab.id]?.length"
+                                class="ml-1.5 rounded-full bg-indigo-100 px-1.5 py-0.5 text-xs font-bold text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300"
                             >
-                                {{ localProfile.subscriptions.length }}
+                                {{ localProfile[tab.id].length }}
                             </span>
-                        </button>
-
-                        <button
-                            type="button"
-                            @click="activeResourceTab = 'subProfiles'"
-                            :class="[
-                                activeResourceTab === 'subProfiles'
-                                    ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400'
-                                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200',
-                                'whitespace-nowrap pb-3 px-2 border-b-2 font-medium text-sm flex items-center gap-1.5 transition-colors cursor-pointer',
-                            ]"
-                        >
-                            <span>🧩 {{ t('profileModal.tabSubProfiles') }}</span>
-                            <span
-                                v-if="localProfile.subProfiles?.length"
-                                class="ml-1 px-1.5 py-0.2 rounded-full text-xs bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 font-semibold"
-                            >
-                                {{ localProfile.subProfiles.length }}
-                            </span>
-                        </button>
-
-                        <button
-                            type="button"
-                            @click="activeResourceTab = 'manualNodes'"
-                            :class="[
-                                activeResourceTab === 'manualNodes'
-                                    ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400'
-                                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200',
-                                'whitespace-nowrap pb-3 px-2 border-b-2 font-medium text-sm flex items-center gap-1.5 transition-colors cursor-pointer',
-                            ]"
-                        >
-                            <span>📌 {{ t('profileModal.tabManualNodes') }}</span>
-                            <span
-                                v-if="localProfile.manualNodes?.length"
-                                class="ml-1 px-1.5 py-0.2 rounded-full text-xs bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 font-semibold"
-                            >
-                                {{ localProfile.manualNodes.length }}
-                            </span>
-                        </button>
-
-                        <button
-                            type="button"
-                            @click="activeResourceTab = 'all'"
-                            :class="[
-                                activeResourceTab === 'all'
-                                    ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400'
-                                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200',
-                                'whitespace-nowrap pb-3 px-2 border-b-2 font-medium text-sm flex items-center gap-1.5 transition-colors cursor-pointer',
-                            ]"
-                        >
-                            <span>⚡ {{ t('profileModal.tabAll') }}</span>
                         </button>
                     </nav>
                 </div>
 
                 <div
+                    id="profile-resource-panel-all"
+                    role="tabpanel"
+                    aria-labelledby="profile-resource-tab-all"
+                    tabindex="0"
                     :class="
                         activeResourceTab === 'all'
                             ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'
@@ -504,6 +526,10 @@
                     "
                 >
                     <div
+                        id="profile-resource-panel-subscriptions"
+                        role="tabpanel"
+                        aria-labelledby="profile-resource-tab-subscriptions"
+                        tabindex="0"
                         v-show="
                             activeResourceTab === 'subscriptions' || activeResourceTab === 'all'
                         "
@@ -524,6 +550,10 @@
                     </div>
 
                     <div
+                        id="profile-resource-panel-subProfiles"
+                        role="tabpanel"
+                        aria-labelledby="profile-resource-tab-subProfiles"
+                        tabindex="0"
                         v-show="activeResourceTab === 'subProfiles' || activeResourceTab === 'all'"
                     >
                         <SubProfileSelector
@@ -542,6 +572,10 @@
                     </div>
 
                     <div
+                        id="profile-resource-panel-manualNodes"
+                        role="tabpanel"
+                        aria-labelledby="profile-resource-tab-manualNodes"
+                        tabindex="0"
                         v-show="activeResourceTab === 'manualNodes' || activeResourceTab === 'all'"
                     >
                         <NodeSelector
@@ -564,3 +598,12 @@
         </template>
     </Modal>
 </template>
+
+<style scoped>
+    .profile-modal-content:not(.profile-resources-all) :deep(.profile-selector-spacer) {
+        display: none;
+    }
+    .profile-modal-content :deep(input[type='checkbox']) {
+        accent-color: var(--color-indigo-600, #4f46e5);
+    }
+</style>

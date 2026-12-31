@@ -1,7 +1,8 @@
 <script setup>
-    import { ref, watch, nextTick, onUnmounted, computed } from 'vue';
+    import { ref, computed } from 'vue';
     import { useI18n } from '@/i18n/index.js';
     import { useBackdropDismiss } from '@/composables/useBackdropDismiss.js';
+    import { useModalFocus } from '@/composables/useModalFocus.js';
 
     const props = defineProps({
         show: Boolean,
@@ -53,80 +54,11 @@
     const modalPanelRef = ref(null);
     const titleId = `modal-title-${Math.random().toString(36).slice(2, 10)}`;
 
-    // 记录打开弹窗前的焦点元素，关闭时还原
-    let previouslyFocused = null;
-
-    const FOCUSABLE = [
-        'a[href]',
-        'button:not([disabled])',
-        'input:not([disabled])',
-        'select:not([disabled])',
-        'textarea:not([disabled])',
-        '[tabindex]:not([tabindex="-1"])',
-    ].join(', ');
-
-    function getFocusableElements() {
-        return modalPanelRef.value
-            ? Array.from(modalPanelRef.value.querySelectorAll(FOCUSABLE))
-            : [];
-    }
-
-    // Focus trap：Tab / Shift+Tab 循环限制在弹窗内，Escape 关闭
-    const handleKeydown = (e) => {
-        if (e.key === 'Escape') {
-            emit('update:show', false);
-            return;
-        }
-        if (e.key !== 'Tab') return;
-
-        const focusable = getFocusableElements();
-        if (!focusable.length) {
-            e.preventDefault();
-            return;
-        }
-
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-
-        if (e.shiftKey) {
-            if (document.activeElement === first) {
-                e.preventDefault();
-                last.focus();
-            }
-        } else {
-            if (document.activeElement === last) {
-                e.preventDefault();
-                first.focus();
-            }
-        }
-    };
-
-    watch(
-        () => props.show,
-        async (val) => {
-            if (val) {
-                previouslyFocused = document.activeElement;
-                window.addEventListener('keydown', handleKeydown);
-                await nextTick();
-                // 优先聚焦第一个可交互元素，否则聚焦弹窗面板本身
-                const focusable = getFocusableElements();
-                if (focusable.length) {
-                    focusable[0].focus();
-                } else {
-                    modalPanelRef.value?.focus();
-                }
-            } else {
-                window.removeEventListener('keydown', handleKeydown);
-                // 还原焦点到触发元素
-                if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
-                    previouslyFocused.focus();
-                    previouslyFocused = null;
-                }
-            }
-        }
-    );
-
-    onUnmounted(() => window.removeEventListener('keydown', handleKeydown));
+    useModalFocus({
+        show: () => props.show,
+        getPanel: () => modalPanelRef.value,
+        onEscape: () => emit('update:show', false),
+    });
 
     const handleConfirm = async () => {
         await emit('confirm');

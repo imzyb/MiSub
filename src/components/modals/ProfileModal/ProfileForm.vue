@@ -18,6 +18,9 @@
     const { showToast } = useToastStore();
 
     const regenerateConfirming = ref(false);
+    const nameInputRef = ref(null);
+    const focusNameInput = () => nameInputRef.value?.focus();
+    defineExpose({ focusNameInput });
 
     // 当前生效的订阅链接（customId > linkId > id）
     const currentLinkPreview = computed(() => {
@@ -82,6 +85,10 @@
             default: () => [],
         },
         globalSettings: {
+            type: Object,
+            default: () => ({}),
+        },
+        validationErrors: {
             type: Object,
             default: () => ({}),
         },
@@ -166,12 +173,37 @@
 <template>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-            <Input
-                id="profile-name"
-                v-model="localProfile.name"
-                :label="t('profiles.nameLabel')"
-                :placeholder="t('profiles.namePlaceholder')"
-            />
+            <div class="w-full">
+                <label
+                    for="profile-name"
+                    class="mb-1.5 ml-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                >
+                    {{ t('profiles.nameLabel') }}
+                </label>
+                <input
+                    ref="nameInputRef"
+                    id="profile-name"
+                    v-model="localProfile.name"
+                    type="text"
+                    :placeholder="t('profiles.namePlaceholder')"
+                    :aria-invalid="validationErrors.name ? 'true' : 'false'"
+                    :aria-describedby="validationErrors.name ? 'profile-name-error' : undefined"
+                    class="w-full rounded-md border bg-white px-3 py-2 text-sm text-gray-900 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 dark:bg-white/[0.035] dark:text-[var(--text-primary-dark)]"
+                    :class="
+                        validationErrors.name
+                            ? 'border-red-500 focus:border-red-500 focus-visible:ring-red-500/50'
+                            : 'border-gray-200 focus:border-primary-500/70 focus-visible:ring-primary-500/30 dark:border-white/10 dark:focus:border-primary-400/60'
+                    "
+                />
+                <p
+                    v-if="validationErrors.name"
+                    id="profile-name-error"
+                    role="alert"
+                    class="ml-1 mt-1 text-xs text-red-500"
+                >
+                    {{ validationErrors.name }}
+                </p>
+            </div>
         </div>
         <div>
             <div class="flex items-center justify-between mb-1.5">
@@ -211,7 +243,6 @@
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 ml-1">
                 {{ t('profiles.customIdHint') }}
             </p>
-
         </div>
     </div>
 

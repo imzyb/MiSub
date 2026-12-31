@@ -94,6 +94,15 @@ vi.mock('vue-router', () => ({
     useRouter: () => ({ replace: vi.fn() }),
 }));
 
+// These unrelated async dialogs must not outlive this test environment during lazy import.
+vi.mock('../../src/components/modals/NodePreview/NodePreviewModal.vue', () => ({
+    default: { render: () => null },
+}));
+vi.mock('../../src/components/modals/BulkImportModal.vue', () => ({
+    default: { render: () => null },
+}));
+vi.mock('../../src/components/modals/QRCodeModal.vue', () => ({ default: { render: () => null } }));
+
 const i18n = () => ({ plugins: [createI18n({ initialLocale: 'zh-CN' })] });
 
 function mountCard(misub) {

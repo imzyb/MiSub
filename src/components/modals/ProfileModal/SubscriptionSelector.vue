@@ -84,7 +84,7 @@
             </div>
         </div>
         <!-- 占位区域，与右侧分组筛选高度一致 -->
-        <div class="h-[42px]"></div>
+        <div class="hidden lg:block h-[42px] profile-selector-spacer"></div>
         <div class="relative mb-2">
             <input
                 type="text"

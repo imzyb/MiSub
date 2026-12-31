@@ -51,6 +51,13 @@
         return wouldCreateCycle(props.targetProfileId, profileId, props.allProfiles);
     };
 
+    const profileKey = (profile) => profile.id || profile.customId;
+    const matchesProfile = (profile, id) =>
+        Boolean(id) && (profile.id === id || profile.customId === id);
+    const selectedProfileId = (profile) =>
+        props.selectedIds.find((id) => matchesProfile(profile, id));
+    const selectionId = (profile) => selectedProfileId(profile) || profileKey(profile);
+
     // 根据 selectedIds 顺序获取已选子订阅对象列表
     const orderedSelectedProfiles = computed({
         get() {
@@ -62,14 +69,39 @@
             return props.selectedIds.map((id) => profileMap.get(id)).filter(Boolean);
         },
         set(newList) {
-            const reorderedIds = newList.map((p) => p.id || p.customId);
-            emit('update:selectedIds', reorderedIds);
+            const visibleIds = new Set(orderedSelectedProfiles.value.map(selectionId));
+            const reorderedIds = newList.map(selectionId);
+            let index = 0;
+            // 只重排能解析的关联，保留不可见关联的位置与原始别名。
+            emit(
+                'update:selectedIds',
+                props.selectedIds.map((id) => (visibleIds.has(id) ? reorderedIds[index++] : id))
+            );
         },
     });
 
     const handleSelectAllValid = () => {
-        const validProfiles = props.filteredProfiles.filter((p) => !isCycleCandidate(p.id));
-        emit('select-all', validProfiles);
+        const selectedIds = [...props.selectedIds];
+        props.filteredProfiles.forEach((profile) => {
+            const id = profileKey(profile);
+            if (
+                id &&
+                !isCycleCandidate(id) &&
+                !selectedIds.some((selectedId) => matchesProfile(profile, selectedId))
+            ) {
+                selectedIds.push(id);
+            }
+        });
+        emit('update:selectedIds', selectedIds);
+    };
+
+    const handleDeselectAll = () => {
+        emit(
+            'update:selectedIds',
+            props.selectedIds.filter(
+                (id) => !props.filteredProfiles.some((profile) => matchesProfile(profile, id))
+            )
+        );
     };
 </script>
 
@@ -91,7 +123,7 @@
                 </button>
                 <button
                     type="button"
-                    @click="emit('deselect-all')"
+                    @click="handleDeselectAll"
                     class="text-xs text-indigo-600 hover:underline cursor-pointer"
                 >
                     {{ t('profileModal.deselectAll') }}
@@ -134,26 +166,26 @@
             </div>
             <label
                 v-for="item in filteredProfiles"
-                :key="item.id"
+                :key="profileKey(item)"
                 class="flex items-center gap-2 p-1.5 rounded-sm transition-colors text-sm"
                 :class="[
-                    isCycleCandidate(item.id)
+                    isCycleCandidate(profileKey(item))
                         ? 'opacity-50 cursor-not-allowed bg-gray-50 dark:bg-gray-800/40'
                         : 'hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer',
                 ]"
             >
                 <input
                     type="checkbox"
-                    :checked="selectedIds.includes(item.id)"
-                    :disabled="isCycleCandidate(item.id)"
-                    @change="emit('toggle-selection', item.id)"
+                    :checked="Boolean(selectedProfileId(item))"
+                    :disabled="isCycleCandidate(profileKey(item))"
+                    @change="emit('toggle-selection', selectionId(item))"
                     class="rounded-sm border-gray-300 text-indigo-600 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-700"
                 />
                 <span class="truncate flex-1 text-gray-800 dark:text-gray-200 font-medium">
                     {{ item.name }}
                 </span>
                 <span
-                    v-if="isCycleCandidate(item.id)"
+                    v-if="isCycleCandidate(profileKey(item))"
                     class="text-[10px] px-1.5 py-0.5 rounded-sm bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-300 shrink-0"
                     :title="t('profileModal.cycleWarning')"
                 >
@@ -173,7 +205,7 @@
             </div>
             <draggable
                 v-model="orderedSelectedProfiles"
-                item-key="id"
+                :item-key="profileKey"
                 handle=".drag-handle"
                 class="space-y-1 max-h-48 overflow-y-auto p-1 bg-gray-50 dark:bg-gray-800/50 misub-radius-md border border-gray-200 dark:border-gray-700"
             >
@@ -189,7 +221,7 @@
                         <span class="truncate flex-1 font-medium"> 🧩 {{ element.name }} </span>
                         <button
                             type="button"
-                            @click="emit('toggle-selection', element.id)"
+                            @click="emit('toggle-selection', selectionId(element))"
                             class="hover:text-red-500 text-gray-400 transition-colors cursor-pointer !min-h-0 !min-w-0"
                             :title="t('profileModal.remove')"
                             :aria-label="t('profileModal.remove')"

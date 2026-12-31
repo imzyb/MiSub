@@ -54,10 +54,13 @@
             return props.selectedIds.map((id) => nodeMap.get(id)).filter(Boolean);
         },
         set(newList) {
-            // 拖拽排序后更新 ID 顺序
+            // 只替换可见节点的位置，保留暂时无法解析的关联 ID。
+            const visibleIds = new Set(orderedSelectedNodes.value.map((node) => node.id));
+            const reorderedIds = newList.map((node) => node.id);
+            let index = 0;
             emit(
                 'update:selectedIds',
-                newList.map((n) => n.id)
+                props.selectedIds.map((id) => (visibleIds.has(id) ? reorderedIds[index++] : id))
             );
         },
     });
