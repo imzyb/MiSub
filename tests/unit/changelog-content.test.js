@@ -96,4 +96,21 @@ describe('version changelog modal scrolling structure', () => {
         expect(wrapper.findAll('section ul > li').length).toBeGreaterThanOrEqual(5);
         expect(wrapper.find('section').text()).not.toContain('**');
     });
+
+    it('stacks changelog actions on narrow screens', () => {
+        const wrapper = mount(VersionChangelogModal, {
+            props: {
+                show: true,
+                release: { tag_name: 'v2.8.0', name: '', body: '', html_url: '' },
+                currentVersion: '2.8.0',
+            },
+            global: {
+                plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
+                stubs: { Teleport: true },
+            },
+        });
+
+        expect(wrapper.html()).toContain('flex-col-reverse');
+        expect(wrapper.findAll('button.w-full').length).toBe(2);
+    });
 });

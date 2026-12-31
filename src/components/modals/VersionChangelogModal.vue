@@ -152,11 +152,11 @@
         </template>
 
         <template #footer>
-            <div class="flex w-full justify-end gap-2.5">
-                <Button variant="secondary" @click="emit('suppress')">
+            <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-2.5">
+                <Button class="w-full sm:w-auto" variant="secondary" @click="emit('suppress')">
                     {{ t('changelog.dontShowAgain') }}
                 </Button>
-                <Button variant="primary" @click="emit('confirm')">
+                <Button class="w-full sm:w-auto" variant="primary" @click="emit('confirm')">
                     {{ t('actions.confirm') }}
                 </Button>
             </div>

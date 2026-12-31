@@ -268,20 +268,22 @@
     >
         <template #title>{{ t('importNodes.title') }}</template>
         <template #footer>
-            <button
-                @click="emit('update:show', false)"
-                class="px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-200 font-semibold text-sm misub-radius-lg transition-colors"
-            >
-                {{ t('actions.cancel') }}
-            </button>
-            <button
-                v-if="activeTab === 'url'"
-                @click="importSubscription"
-                :disabled="isLoading || !subscriptionUrl.trim()"
-                class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm misub-radius-lg transition-colors disabled:bg-gray-400 dark:disabled:bg-gray-600 disabled:opacity-70 disabled:cursor-not-allowed"
-            >
-                {{ t('actions.import') }}
-            </button>
+            <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
+                <button
+                    @click="emit('update:show', false)"
+                    class="w-full px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-200 font-semibold text-sm misub-radius-lg transition-colors sm:w-auto"
+                >
+                    {{ t('actions.cancel') }}
+                </button>
+                <button
+                    v-if="activeTab === 'url'"
+                    @click="importSubscription"
+                    :disabled="isLoading || !subscriptionUrl.trim()"
+                    class="w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm misub-radius-lg transition-colors disabled:bg-gray-400 dark:disabled:bg-gray-600 disabled:opacity-70 disabled:cursor-not-allowed sm:w-auto"
+                >
+                    {{ t('actions.import') }}
+                </button>
+            </div>
         </template>
         <template #body>
             <div class="space-y-4">
