@@ -522,11 +522,14 @@
                     <div
                         class="rounded-xl border border-gray-100/80 bg-white/70 shadow-sm dark:border-white/10 dark:bg-gray-900/50"
                     >
-                        <div class="flex w-full items-center justify-between gap-3 px-4 py-3">
+                        <div
+                            data-testid="airport-group-header"
+                            class="flex w-full min-w-0 flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between"
+                        >
                             <button
                                 type="button"
                                 :aria-expanded="String(!isGroupCollapsed(group.key))"
-                                class="flex min-w-0 flex-1 items-center gap-2 text-left"
+                                class="flex min-h-11 w-full min-w-0 flex-1 items-center gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 lg:w-auto"
                                 @click="toggleGroup(group.key)"
                             >
                                 <svg
@@ -543,7 +546,8 @@
                                     />
                                 </svg>
                                 <span
-                                    class="truncate font-semibold text-gray-800 dark:text-gray-100"
+                                    class="min-w-0 flex-1 truncate font-semibold text-gray-800 dark:text-gray-100"
+                                    :title="groupDisplayName(group)"
                                     >{{ groupDisplayName(group) }}</span
                                 >
                                 <span
@@ -551,11 +555,14 @@
                                     >{{ group.items.length }}</span
                                 >
                             </button>
-                            <div class="flex shrink-0 items-center gap-2">
+                            <div
+                                data-testid="airport-group-actions"
+                                class="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:justify-end"
+                            >
                                 <button
                                     v-if="groupDetectedName(group)"
                                     type="button"
-                                    class="rounded-md border border-primary-500/30 px-2 py-1 text-[11px] font-medium text-primary-500 transition-colors hover:bg-primary-500/10 dark:text-primary-400"
+                                    class="min-h-11 rounded-md border border-primary-500/30 px-2 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 text-[11px] font-medium text-primary-500 transition-colors hover:bg-primary-500/10 dark:text-primary-400"
                                     :title="
                                         t('subscriptions.renameGroupHint', {
                                             name: groupDetectedName(group),
@@ -567,7 +574,7 @@
                                 </button>
                                 <button
                                     type="button"
-                                    class="rounded-md border border-gray-300/60 px-2 py-1 text-[11px] font-medium text-gray-600 hover:bg-gray-500/10 dark:border-white/15 dark:text-gray-300"
+                                    class="min-h-11 rounded-md border border-gray-300/60 px-2 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 text-[11px] font-medium text-gray-600 hover:bg-gray-500/10 dark:border-white/15 dark:text-gray-300"
                                     :title="t('subscriptions.assignAirportGroup')"
                                     @click.stop="
                                         openAirportIdentityEditor(
@@ -579,8 +586,9 @@
                                 </button>
                                 <button
                                     v-if="group.items.length > 1"
+                                    data-testid="split-airport-group"
                                     type="button"
-                                    class="rounded-md border border-gray-300/60 px-2 py-1 text-[11px] font-medium text-gray-600 hover:bg-gray-500/10 dark:border-white/15 dark:text-gray-300"
+                                    class="min-h-11 rounded-md border border-gray-300/60 px-2 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 text-[11px] font-medium text-gray-600 hover:bg-gray-500/10 dark:border-white/15 dark:text-gray-300"
                                     :title="t('subscriptions.splitAirportGroup')"
                                     @click.stop="handleSplitAirportGroup(group)"
                                 >
@@ -589,7 +597,7 @@
                                 <button
                                     v-if="group.items.some((item) => item.airportIdentity?.groupId)"
                                     type="button"
-                                    class="rounded-md border border-gray-300/60 px-2 py-1 text-[11px] font-medium text-gray-600 hover:bg-gray-500/10 dark:border-white/15 dark:text-gray-300"
+                                    class="min-h-11 rounded-md border border-gray-300/60 px-2 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 text-[11px] font-medium text-gray-600 hover:bg-gray-500/10 dark:border-white/15 dark:text-gray-300"
                                     :title="t('subscriptions.automaticAirportIdentity')"
                                     @click.stop="handleResetGroup(group)"
                                 >

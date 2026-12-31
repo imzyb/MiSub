@@ -152,7 +152,7 @@
                                 type="button"
                                 :title="node.group"
                                 v-if="node.group"
-                                class="max-w-[100px] cursor-pointer truncate rounded-md bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 transition-colors hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700"
+                                class="min-h-11 max-w-[100px] cursor-pointer truncate rounded-md bg-gray-100 px-2 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 text-[10px] font-medium text-gray-500 transition-colors hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700"
                                 @click.stop="$emit('filter-group', node.group)"
                             >
                                 {{ node.group }}

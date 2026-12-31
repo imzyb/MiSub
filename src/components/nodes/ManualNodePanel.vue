@@ -178,7 +178,7 @@
 </script>
 
 <template>
-    <div>
+    <div :class="{ 'pb-80 md:pb-48 lg:pb-32': isSelectionMode }">
         <NodeActions
             :manual-nodes-count="manualNodes.length"
             :filtered-nodes-count="filteredNodes.length"
