@@ -16,6 +16,24 @@ afterEach(() => {
 });
 
 describe('modal backdrop dismiss behavior', () => {
+    it('provides an accessible close button in the shared modal header', async () => {
+        const wrapper = mount(Modal, {
+            props: { show: true },
+            attachTo: document.body,
+            slots: { title: '<span>Settings</span>' },
+        });
+
+        await nextTick();
+        const closeButton = document.body.querySelector('[data-modal-close]');
+
+        expect(closeButton).toBeTruthy();
+        expect(closeButton.getAttribute('aria-label')).toBeTruthy();
+        closeButton.click();
+        expect(wrapper.emitted('update:show')).toEqual([[false]]);
+
+        wrapper.unmount();
+    });
+
     it('only dismisses after pointerdown starts on the backdrop', () => {
         const dismiss = vi.fn();
         const backdrop = document.createElement('div');

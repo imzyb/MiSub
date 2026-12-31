@@ -104,12 +104,39 @@
                         }"
                         @click.stop
                     >
-                        <div :id="titleId" class="shrink-0 px-4 pt-5 pb-3 sm:px-6 sm:pt-6 sm:pb-4">
-                            <slot name="title">
-                                <h3 class="text-lg font-bold text-gray-900 dark:text-white">
-                                    {{ t('common.confirmAction') }}
-                                </h3>
-                            </slot>
+                        <div
+                            :id="titleId"
+                            class="flex shrink-0 items-start gap-3 px-4 pt-5 pb-3 sm:px-6 sm:pt-6 sm:pb-4"
+                        >
+                            <div class="min-w-0 grow">
+                                <slot name="title">
+                                    <h3 class="text-lg font-bold text-gray-900 dark:text-white">
+                                        {{ t('common.confirmAction') }}
+                                    </h3>
+                                </slot>
+                            </div>
+                            <button
+                                type="button"
+                                data-modal-close
+                                class="touch-target shrink-0 rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-200"
+                                :aria-label="t('common.close')"
+                                @click="emit('update:show', false)"
+                            >
+                                <svg
+                                    class="h-5 w-5"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    aria-hidden="true"
+                                >
+                                    <path
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        d="M6 18L18 6M6 6l12 12"
+                                    />
+                                </svg>
+                            </button>
                         </div>
 
                         <div
@@ -123,7 +150,7 @@
                         </div>
 
                         <div
-                            class="flex shrink-0 justify-end gap-3 border-t border-gray-200 px-4 py-4 dark:border-gray-700 sm:px-6 sm:py-5"
+                            class="flex shrink-0 flex-col-reverse gap-2 border-t border-gray-200 px-4 py-4 dark:border-gray-700 sm:flex-row sm:justify-end sm:gap-3 sm:px-6 sm:py-5"
                         >
                             <slot name="footer">
                                 <button

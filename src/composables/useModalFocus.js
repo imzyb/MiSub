@@ -37,6 +37,15 @@ function getFocusableElements(panel) {
         : [];
 }
 
+function getInitialFocusElement(panel) {
+    const focusable = getFocusableElements(panel);
+    return (
+        focusable.find((element) => !element.hasAttribute('data-modal-close')) ||
+        focusable[0] ||
+        panel
+    );
+}
+
 function lockBodyScroll() {
     if (scrollLockCount === 0) {
         previousOverflow = document.body.style.overflow;
@@ -94,8 +103,7 @@ function activateModal(entry) {
     window.addEventListener('keydown', handleKeydown);
     nextTick(() => {
         if (modalStack[modalStack.length - 1] !== entry) return;
-        const focusable = getFocusableElements(entry.getPanel());
-        (focusable[0] || entry.getPanel())?.focus();
+        getInitialFocusElement(entry.getPanel())?.focus();
     });
 }
 
