@@ -71,12 +71,17 @@ export const useDataStore = defineStore('data', () => {
                 const baseById = new Map(base.map((item) => [item.id, item]));
                 const currentById = new Map(current.map((item) => [item.id, item]));
                 const serverById = new Map(server.map((item) => [item.id, item]));
-                const merged = current.map((item) => {
-                    const original = baseById.get(item.id);
-                    const saved = serverById.get(item.id);
-                    if (!original || !saved) return clone(item);
-                    return mergeInFlight(original, item, saved);
-                });
+                const merged = current
+                    .filter((item) => {
+                        const original = baseById.get(item.id);
+                        return !original || serverById.has(item.id) || !isEqual(item, original);
+                    })
+                    .map((item) => {
+                        const original = baseById.get(item.id);
+                        const saved = serverById.get(item.id);
+                        if (!original || !saved) return clone(item);
+                        return mergeInFlight(original, item, saved);
+                    });
                 for (const saved of server) {
                     if (!baseById.has(saved.id) && !currentById.has(saved.id))
                         merged.push(clone(saved));
@@ -110,6 +115,13 @@ export const useDataStore = defineStore('data', () => {
                     return;
                 }
                 if (!inBase || !inServer) {
+                    if (
+                        inBase &&
+                        !inServer &&
+                        key !== 'isUpdating' &&
+                        isEqual(current[key], base[key])
+                    )
+                        return;
                     result[key] = inCurrent ? clone(current[key]) : clone(server[key]);
                     return;
                 }
@@ -122,10 +134,31 @@ export const useDataStore = defineStore('data', () => {
 
     function withoutTransientRefreshState(data) {
         return {
-            subscriptions: data.subscriptions.map(({ isUpdating, ...sub }) => sub),
+            subscriptions: data.subscriptions.map(
+                ({ isUpdating, nodeCacheUpdatedAt, nodeCacheCount, ...sub }) => sub
+            ),
             profiles: data.profiles,
             ruleTemplates: data.ruleTemplates,
         };
+    }
+
+    function currentData() {
+        return {
+            subscriptions: subscriptions.value,
+            profiles: profiles.value,
+            ruleTemplates: ruleTemplates.value,
+        };
+    }
+
+    function syncDirty() {
+        if (
+            isEqual(
+                withoutTransientRefreshState(currentData()),
+                withoutTransientRefreshState(lastSavedData)
+            )
+        )
+            clearDirty();
+        else markDirty();
     }
 
     // --- Actions ---
@@ -135,6 +168,11 @@ export const useDataStore = defineStore('data', () => {
         if (!data) return false;
 
         try {
+            for (const key of ['misubs', 'profiles', 'ruleTemplates']) {
+                if (data[key] != null && !Array.isArray(data[key])) {
+                    throw new Error(`Invalid data field: ${key}`);
+                }
+            }
             const cleanSubs = (data.misubs || []).map((sub) => ({ ...sub, isUpdating: false }));
             subscriptions.value = cleanSubs;
             profiles.value = data.profiles || [];
@@ -158,9 +196,31 @@ export const useDataStore = defineStore('data', () => {
     }
 
     let fetchDataPromise = null;
+    let saveDataBaseline = null;
+    let activeDataRequests = 0;
+    let dataSaveVersion = 0;
+    let templateSaveVersion = 0;
+    let templateSaveRequestId = 0;
+    let appliedTemplateSaveRequestId = 0;
+    const activeTemplateSaves = new Map();
+    let fetchDataDiscardChangesRequested = false;
 
-    async function fetchData(forceRefresh = false) {
-        if (fetchDataPromise) return fetchDataPromise;
+    async function fetchData(options = false) {
+        const { forceRefresh: requestedForceRefresh, discardChanges } =
+            typeof options === 'boolean'
+                ? { forceRefresh: options, discardChanges: false }
+                : {
+                      forceRefresh: options?.forceRefresh === true,
+                      discardChanges: options?.discardChanges === true,
+                  };
+        const forceRefresh = requestedForceRefresh || discardChanges;
+
+        if (fetchDataPromise) {
+            if (discardChanges) fetchDataDiscardChangesRequested = true;
+            return fetchDataPromise;
+        }
+
+        fetchDataDiscardChangesRequested = discardChanges;
 
         // Effective Cache Check
         if (hasDataLoaded.value && !forceRefresh) return true;
@@ -174,17 +234,61 @@ export const useDataStore = defineStore('data', () => {
         }
 
         fetchDataPromise = (async () => {
+            activeDataRequests++;
             isLoading.value = true;
+            const refreshBaseline = clone(lastSavedData);
+            const dataVersion = dataSaveVersion;
+            const templateVersion = templateSaveVersion;
             try {
-                const data = await api.get('/api/data');
+                let data = await api.get('/api/data');
 
                 if (data.error) {
                     throw new Error(data.error);
                 }
 
-                hydrateFromData(data); // Re-use hydration logic
+                // 请求期间成功保存的分区优先，迟到的 GET 不回退已确认的写入。
+                const baseline = clone(refreshBaseline);
+                if (dataVersion !== dataSaveVersion) {
+                    data = {
+                        ...data,
+                        misubs: clone(lastSavedData.subscriptions),
+                        profiles: clone(lastSavedData.profiles),
+                    };
+                    baseline.subscriptions = clone(lastSavedData.subscriptions);
+                    baseline.profiles = clone(lastSavedData.profiles);
+                }
+                if (templateVersion !== templateSaveVersion) {
+                    data = { ...data, ruleTemplates: clone(lastSavedData.ruleTemplates) };
+                    baseline.ruleTemplates = clone(lastSavedData.ruleTemplates);
+                }
+                if (fetchDataDiscardChangesRequested) {
+                    if (!hydrateFromData(data)) throw new Error('Invalid data response');
+                    pruneInvalidReferences();
+                    updateSnapshot();
+                    clearDirty();
+                    return true;
+                }
+
+                const localData = currentData();
+                if (!hydrateFromData(data)) throw new Error('Invalid data response');
+                const refreshedData = currentData();
+                const mergedData = mergeInFlight(baseline, localData, refreshedData);
+                if (saveDataBaseline) {
+                    // 刷新带来的服务端变化不属于保存期间的本地编辑。
+                    saveDataBaseline = mergeInFlight(baseline, saveDataBaseline, refreshedData);
+                }
+                for (const pending of activeTemplateSaves.values()) {
+                    pending.storeBaseline = mergeInFlight(
+                        baseline.ruleTemplates,
+                        pending.storeBaseline,
+                        refreshedData.ruleTemplates
+                    );
+                }
+                subscriptions.value = mergedData.subscriptions;
+                profiles.value = mergedData.profiles;
+                ruleTemplates.value = mergedData.ruleTemplates;
                 pruneInvalidReferences(); // 数据拉取后执行自愈
-                clearDirty();
+                syncDirty();
                 return true;
             } catch (error) {
                 console.error('Failed to fetch data:', error);
@@ -194,8 +298,9 @@ export const useDataStore = defineStore('data', () => {
                 // 用户会看到两个「操作失败」弹窗。
                 return false;
             } finally {
-                isLoading.value = false;
+                isLoading.value = --activeDataRequests > 0;
                 fetchDataPromise = null;
+                fetchDataDiscardChangesRequested = false;
             }
         })();
         return fetchDataPromise;
@@ -207,11 +312,18 @@ export const useDataStore = defineStore('data', () => {
             return false;
         }
 
+        activeDataRequests++;
         isLoading.value = true;
         saveState.value = 'saving';
 
-        // 保存前执行数据自愈，确保发往后端的数据是干净的
+        // 快照必须对应自愈后实际提交的数据。
         pruneInvalidReferences();
+        const saveBaseline = clone({
+            subscriptions: subscriptions.value,
+            profiles: profiles.value,
+            ruleTemplates: ruleTemplates.value,
+        });
+        saveDataBaseline = saveBaseline;
 
         try {
             const sanitizedSubs = subscriptions.value.map((sub) => {
@@ -229,12 +341,6 @@ export const useDataStore = defineStore('data', () => {
                     return normalizedProfile;
                 }),
             };
-            const saveBaseline = clone({
-                subscriptions: subscriptions.value,
-                profiles: profiles.value,
-                ruleTemplates: ruleTemplates.value,
-            });
-
             const result = await api.post('/api/misubs', payload);
 
             if (!result.success) {
@@ -244,26 +350,23 @@ export const useDataStore = defineStore('data', () => {
             const savedData = {
                 subscriptions: result.data?.misubs || saveBaseline.subscriptions,
                 profiles: result.data?.profiles || saveBaseline.profiles,
-                ruleTemplates: saveBaseline.ruleTemplates,
+                ruleTemplates: clone(lastSavedData.ruleTemplates),
             };
             const currentData = {
                 subscriptions: subscriptions.value,
                 profiles: profiles.value,
                 ruleTemplates: ruleTemplates.value,
             };
-            const mergedData = mergeInFlight(saveBaseline, currentData, savedData);
+            const mergedData = mergeInFlight(saveDataBaseline, currentData, savedData);
             subscriptions.value = mergedData.subscriptions;
             profiles.value = mergedData.profiles;
-            ruleTemplates.value = mergedData.ruleTemplates;
+            // /api/misubs 不保存规则模板，保留其独立草稿和保存结果。
             lastSavedData = clone(savedData);
-            const comparableCurrentData = withoutTransientRefreshState(currentData);
-            const comparableBaseline = withoutTransientRefreshState(saveBaseline);
-            const changedDuringSave = !isEqual(comparableCurrentData, comparableBaseline);
+            dataSaveVersion++;
 
             showToast(t('store.dataSaved'), 'success');
             lastUpdated.value = new Date();
-            if (changedDuringSave) markDirty();
-            else clearDirty();
+            syncDirty();
             saveState.value = 'success';
 
             // Auto reset idle state
@@ -292,7 +395,8 @@ export const useDataStore = defineStore('data', () => {
             // 同 fetchData：提示一次即可，不再向上抛出避免二次弹窗
             return false;
         } finally {
-            isLoading.value = false;
+            isLoading.value = --activeDataRequests > 0;
+            saveDataBaseline = null;
         }
     }
 
@@ -351,13 +455,42 @@ export const useDataStore = defineStore('data', () => {
 
     async function saveRuleTemplates(items = ruleTemplates.value) {
         editorStore.setLoading(true);
+        const saveBaseline = clone(items);
+        const requestId = ++templateSaveRequestId;
+        const pending = { storeBaseline: clone(ruleTemplates.value) };
+        activeTemplateSaves.set(requestId, pending);
         try {
-            const result = await api.post('/api/rule_templates', { templates: items });
+            const result = await api.post('/api/rule_templates', { templates: saveBaseline });
             if (!result.success) {
                 throw new Error(result.message || t('store.saveRuleTemplatesFailed'));
             }
-            ruleTemplates.value = Array.isArray(result.data) ? result.data : [];
-            lastSavedData.ruleTemplates = JSON.parse(JSON.stringify(ruleTemplates.value));
+            if (requestId < appliedTemplateSaveRequestId) return ruleTemplates.value;
+            const savedTemplates = Array.isArray(result.data) ? result.data : [];
+            const currentTemplates = clone(ruleTemplates.value);
+            ruleTemplates.value = mergeInFlight(
+                pending.storeBaseline,
+                currentTemplates,
+                savedTemplates
+            );
+            // 其他未完成保存的基线也接收服务端变化，避免误认为用户编辑。
+            for (const other of activeTemplateSaves.values()) {
+                if (other === pending) continue;
+                other.storeBaseline = mergeInFlight(
+                    pending.storeBaseline,
+                    other.storeBaseline,
+                    savedTemplates
+                );
+            }
+            appliedTemplateSaveRequestId = requestId;
+            lastSavedData.ruleTemplates = clone(savedTemplates);
+            templateSaveVersion++;
+            syncDirty();
+            dataCache.set({
+                misubs: lastSavedData.subscriptions.map(({ isUpdating, ...sub }) => sub),
+                profiles: clone(lastSavedData.profiles),
+                ruleTemplates: clone(savedTemplates),
+                config: settingsStore.config,
+            });
             showToast(t('store.ruleTemplatesSaved'), 'success');
             return ruleTemplates.value;
         } catch (error) {
@@ -368,7 +501,8 @@ export const useDataStore = defineStore('data', () => {
             );
             throw error;
         } finally {
-            editorStore.setLoading(false);
+            activeTemplateSaves.delete(requestId);
+            editorStore.setLoading(activeTemplateSaves.size > 0);
         }
     }
 

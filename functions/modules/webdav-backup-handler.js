@@ -7,9 +7,14 @@
  * - WebDAV credentials and runtime secrets are never written into backup payloads.
  */
 
-import { StorageFactory, SettingsCache, STORAGE_TYPES } from '../storage-adapter.js';
+import {
+    StorageFactory,
+    SettingsCache,
+    STORAGE_TYPES,
+    ensureD1Schema,
+} from '../storage-adapter.js';
 import { KV_KEY_SUBS, KV_KEY_PROFILES, KV_KEY_SETTINGS } from './config.js';
-import { KV_KEY_RULE_TEMPLATES, listRuleTemplates } from './rule-template-handler.js';
+import { KV_KEY_RULE_TEMPLATES } from './rule-template-handler.js';
 import {
     createJsonResponse,
     createErrorResponse,
@@ -91,31 +96,73 @@ async function getStorage(env) {
     };
 }
 
+// Read the backing store directly. General adapter getters may turn failures into
+// null/[] and collection caches may predate another request's committed writes.
+async function readBackupValue(storageAdapter, key) {
+    let value;
+    if (storageAdapter.kv) {
+        const raw = await storageAdapter.kv.get(key);
+        value = raw == null ? null : JSON.parse(raw);
+    } else if (storageAdapter.db) {
+        await ensureD1Schema(storageAdapter.db);
+        if (key === KV_KEY_SUBS || key === KV_KEY_PROFILES) {
+            const table = key === KV_KEY_SUBS ? 'subscriptions' : 'profiles';
+            const rows = await storageAdapter.db.prepare(`SELECT data FROM ${table}`).all();
+            const items = new Map();
+            for (const row of rows.results) {
+                const parsed = JSON.parse(row.data);
+                for (const item of Array.isArray(parsed) ? parsed : [parsed]) {
+                    validateRestoreCollection([item], table);
+                    items.set(item.id, item);
+                }
+            }
+            return [...items.values()].sort((a, b) => (a.sortIndex || 0) - (b.sortIndex || 0));
+        }
+        const row = await storageAdapter.db
+            .prepare('SELECT value FROM settings WHERE key = ?')
+            .bind(key === KV_KEY_SETTINGS ? 'main' : key)
+            .first();
+        value = row ? JSON.parse(row.value) : null;
+    } else if (key === KV_KEY_SETTINGS && storageAdapter.readSettingsStrictly) {
+        value = await storageAdapter.readSettingsStrictly();
+    } else if (key !== KV_KEY_SETTINGS && storageAdapter.readCollectionStrictly) {
+        value = await storageAdapter.readCollectionStrictly(key);
+    } else {
+        value = await storageAdapter.get(key);
+    }
+    if (key === KV_KEY_SETTINGS) {
+        if (value != null && (typeof value !== 'object' || Array.isArray(value))) {
+            throw new Error('设置数据无效');
+        }
+        return value;
+    }
+    validateRestoreCollection(value ?? [], '业务集合');
+    return value ?? [];
+}
+
 async function readBusinessData(storageAdapter) {
     const [subscriptions, profiles, ruleTemplates] = await Promise.all([
-        typeof storageAdapter.getAllSubscriptions === 'function'
-            ? storageAdapter.getAllSubscriptions()
-            : storageAdapter.get(KV_KEY_SUBS).then((value) => value || []),
-        typeof storageAdapter.getAllProfiles === 'function'
-            ? storageAdapter.getAllProfiles()
-            : storageAdapter.get(KV_KEY_PROFILES).then((value) => value || []),
-        listRuleTemplates(storageAdapter).catch(() => []),
+        readBackupValue(storageAdapter, KV_KEY_SUBS),
+        readBackupValue(storageAdapter, KV_KEY_PROFILES),
+        readBackupValue(storageAdapter, KV_KEY_RULE_TEMPLATES),
     ]);
-
-    return {
-        subscriptions: Array.isArray(subscriptions) ? subscriptions : [],
-        profiles: Array.isArray(profiles) ? profiles : [],
-        ruleTemplates: Array.isArray(ruleTemplates) ? ruleTemplates : [],
-    };
+    return { subscriptions, profiles, ruleTemplates };
 }
 
 export async function buildBackupPayload(env, options = {}) {
     const { storageAdapter, storageType } = await getStorage(env);
-    const settings =
-        (await storageAdapter.get(KV_KEY_SETTINGS)) || (await SettingsCache.get(env)) || {};
-    const backupConfig = normalizeWebdavConfig(settings);
-    const scope = normalizeScope(options.scope || backupConfig.backupScope);
-    const businessData = await readBusinessData(storageAdapter);
+    let settings = {};
+    let scope;
+    let businessData;
+    try {
+        if (!options.scope || options.scope === BACKUP_SCOPES.DATA_AND_SETTINGS) {
+            settings = (await readBackupValue(storageAdapter, KV_KEY_SETTINGS)) || {};
+        }
+        scope = normalizeScope(options.scope || normalizeWebdavConfig(settings).backupScope);
+        businessData = await readBusinessData(storageAdapter);
+    } catch {
+        throw new Error('读取备份数据失败，请检查存储后重试');
+    }
 
     const payload = {
         version: BACKUP_VERSION,
@@ -149,12 +196,20 @@ export function normalizeBackupPayload(raw) {
 
     // New unified format.
     if (raw.type === BACKUP_TYPE && raw.data && typeof raw.data === 'object') {
+        for (const key of ['subscriptions', 'profiles', 'ruleTemplates']) {
+            if (
+                (key !== 'ruleTemplates' || Object.hasOwn(raw.data, key)) &&
+                !Array.isArray(raw.data[key])
+            ) {
+                throw new Error(`备份缺少有效的 ${key} 数据`);
+            }
+        }
         return {
             ...raw,
             scope: normalizeScope(raw.scope),
             data: {
-                subscriptions: Array.isArray(raw.data.subscriptions) ? raw.data.subscriptions : [],
-                profiles: Array.isArray(raw.data.profiles) ? raw.data.profiles : [],
+                subscriptions: raw.data.subscriptions,
+                profiles: raw.data.profiles,
                 ruleTemplates: Array.isArray(raw.data.ruleTemplates) ? raw.data.ruleTemplates : [],
                 settings:
                     raw.data.settings && typeof raw.data.settings === 'object'
@@ -188,49 +243,25 @@ export function normalizeBackupPayload(raw) {
     throw new Error('无效的备份文件格式');
 }
 
-async function syncCollection(storageAdapter, type, items) {
-    const finalItems = Array.isArray(items) ? items : [];
-    const isProfiles = type === 'profiles';
-    const key = isProfiles ? KV_KEY_PROFILES : KV_KEY_SUBS;
-
-    if (storageAdapter.type !== STORAGE_TYPES.KV) {
-        const getAll = isProfiles
-            ? storageAdapter.getAllProfiles?.bind(storageAdapter)
-            : storageAdapter.getAllSubscriptions?.bind(storageAdapter);
-        const putItem = isProfiles
-            ? storageAdapter.putProfile?.bind(storageAdapter)
-            : storageAdapter.putSubscription?.bind(storageAdapter);
-        const deleteItem = isProfiles
-            ? storageAdapter.deleteProfileById?.bind(storageAdapter)
-            : storageAdapter.deleteSubscriptionById?.bind(storageAdapter);
-
-        if (getAll && putItem && deleteItem) {
-            const currentItems = await getAll();
-            const finalMap = new Map(
-                finalItems.filter((item) => item?.id).map((item) => [item.id, item])
-            );
-            const currentMap = new Map(
-                (Array.isArray(currentItems) ? currentItems : [])
-                    .filter((item) => item?.id)
-                    .map((item) => [item.id, item])
-            );
-
-            for (const item of finalMap.values()) {
-                const existing = currentMap.get(item.id);
-                if (!existing || JSON.stringify(existing) !== JSON.stringify(item)) {
-                    await putItem(item);
-                }
-            }
-            for (const id of currentMap.keys()) {
-                if (!finalMap.has(id)) {
-                    await deleteItem(id);
-                }
-            }
-            return;
+function validateRestoreCollection(items, type) {
+    if (!Array.isArray(items)) throw new Error(`备份缺少有效的 ${type} 数据`);
+    const seen = new Set();
+    for (const item of items) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+            throw new Error(`${type} 包含非法数据项`);
         }
+        if (typeof item.id !== 'string' || !item.id.trim()) {
+            throw new Error(`${type} 数据项缺少有效 id`);
+        }
+        if (seen.has(item.id)) throw new Error(`${type} 存在重复 id`);
+        seen.add(item.id);
     }
+}
 
-    await storageAdapter.put(key, finalItems);
+function validateRestorePayload(payload) {
+    validateRestoreCollection(payload.data.subscriptions, 'subscriptions');
+    validateRestoreCollection(payload.data.profiles, 'profiles');
+    validateRestoreCollection(payload.data.ruleTemplates, 'ruleTemplates');
 }
 
 async function createPreRestoreSnapshot(env, storageAdapter, scope) {
@@ -241,40 +272,111 @@ async function createPreRestoreSnapshot(env, storageAdapter, scope) {
                 : BACKUP_SCOPES.DATA_ONLY,
         trigger: 'pre-restore',
     });
-    await storageAdapter.put(RESTORE_SNAPSHOT_KEY, snapshot);
+    await putBackupValue(storageAdapter, RESTORE_SNAPSHOT_KEY, snapshot);
     return snapshot;
+}
+
+async function restoreD1(storageAdapter, payload, settings) {
+    if (typeof storageAdapter.invalidateCollectionCaches !== 'function') {
+        throw new Error('D1 collection cache invalidation is required');
+    }
+    const db = storageAdapter.db;
+    await ensureD1Schema(db);
+    const statements = [];
+    for (const table of ['subscriptions', 'profiles']) {
+        statements.push(db.prepare(`DELETE FROM ${table}`));
+        for (const item of payload.data[table]) {
+            statements.push(
+                db
+                    .prepare(`INSERT INTO ${table} (id, data) VALUES (?, ?)`)
+                    .bind(item.id, JSON.stringify(item))
+            );
+        }
+    }
+    const settingsEntries = [[KV_KEY_RULE_TEMPLATES, payload.data.ruleTemplates]];
+    if (settings) settingsEntries.push(['main', settings]);
+    for (const [key, value] of settingsEntries) {
+        statements.push(
+            db
+                .prepare(
+                    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP'
+                )
+                .bind(key, JSON.stringify(value))
+        );
+    }
+    const results = await db.batch(statements);
+    if (results.some((result) => result.success === false)) throw new Error('D1 batch failed');
+    storageAdapter.invalidateCollectionCaches();
+}
+
+async function putBackupValue(storageAdapter, key, value) {
+    if ((await storageAdapter.put(key, value)) === false) throw new Error('Storage write failed');
 }
 
 export async function restoreBackupPayload(env, rawPayload, options = {}) {
     const payload = normalizeBackupPayload(rawPayload);
     const scope = normalizeScope(options.scope || payload.scope);
-    const { storageAdapter } = await getStorage(env);
-
-    if (options.createSnapshot !== false) {
-        await createPreRestoreSnapshot(env, storageAdapter, scope);
+    if (
+        scope === BACKUP_SCOPES.DATA_AND_SETTINGS &&
+        (!payload.data.settings ||
+            typeof payload.data.settings !== 'object' ||
+            Array.isArray(payload.data.settings))
+    ) {
+        throw new Error('数据+设置备份缺少有效的设置数据');
+    }
+    validateRestorePayload(payload);
+    let storageAdapter;
+    try {
+        ({ storageAdapter } = await getStorage(env));
+    } catch {
+        const error = new Error('恢复准备失败，无法连接存储');
+        error.snapshotCreated = false;
+        throw error;
+    }
+    let snapshotCreated = false;
+    let finalSettings;
+    try {
+        if (scope === BACKUP_SCOPES.DATA_AND_SETTINGS) {
+            const currentSettings = await readBackupValue(storageAdapter, KV_KEY_SETTINGS);
+            finalSettings = {
+                ...sanitizeSettingsForRestore(payload.data.settings),
+                webdavBackup: currentSettings?.webdavBackup,
+            };
+        }
+        if (options.createSnapshot !== false) {
+            await createPreRestoreSnapshot(env, storageAdapter, scope);
+            snapshotCreated = true;
+        }
+    } catch {
+        const error = new Error('恢复准备失败，尚未写入恢复数据，未确认本次恢复前快照已保存');
+        error.snapshotCreated = false;
+        throw error;
     }
 
-    await syncCollection(storageAdapter, 'subscriptions', payload.data.subscriptions);
-    await syncCollection(storageAdapter, 'profiles', payload.data.profiles);
-    await storageAdapter.put(
-        KV_KEY_RULE_TEMPLATES,
-        Array.isArray(payload.data.ruleTemplates) ? payload.data.ruleTemplates : []
-    );
-
-    if (scope === BACKUP_SCOPES.DATA_AND_SETTINGS && payload.data.settings) {
-        const currentSettings = (await storageAdapter.get(KV_KEY_SETTINGS)) || {};
-        const restoredSettings = sanitizeSettingsForRestore(payload.data.settings);
-        const finalSettings = {
-            ...restoredSettings,
-            webdavBackup: currentSettings.webdavBackup,
-        };
-        await storageAdapter.put(KV_KEY_SETTINGS, finalSettings);
-        SettingsCache.clear();
+    try {
+        if (storageAdapter.type === STORAGE_TYPES.D1) {
+            await restoreD1(storageAdapter, payload, finalSettings);
+        } else {
+            await putBackupValue(storageAdapter, KV_KEY_SUBS, payload.data.subscriptions);
+            await putBackupValue(storageAdapter, KV_KEY_PROFILES, payload.data.profiles);
+            await putBackupValue(storageAdapter, KV_KEY_RULE_TEMPLATES, payload.data.ruleTemplates);
+            if (finalSettings) await putBackupValue(storageAdapter, KV_KEY_SETTINGS, finalSettings);
+        }
+    } catch {
+        const error = new Error(
+            `恢复写入失败，${snapshotCreated ? '已保留恢复前快照' : '未创建本次恢复前快照'}，请检查当前数据，未自动回写数据以避免覆盖并发更新`
+        );
+        error.snapshotCreated = snapshotCreated;
+        throw error;
+    } finally {
+        // A KV settings write may have committed before its acknowledgement failed.
+        if (finalSettings) SettingsCache.clear();
     }
 
     return {
         success: true,
         message: '备份已恢复',
+        snapshotCreated,
         scope,
         restored: {
             subscriptions: payload.data.subscriptions.length,
@@ -508,7 +610,14 @@ export async function handleBackupRestore(request, env) {
         return createJsonResponse(result);
     } catch (error) {
         return createJsonResponse(
-            { success: false, message: error.message || '恢复失败' },
+            {
+                success: false,
+                message:
+                    error.snapshotCreated !== undefined
+                        ? error.message
+                        : '恢复失败，请检查备份文件和存储配置',
+                snapshotCreated: error.snapshotCreated ?? false,
+            },
             error.status || 400
         );
     }
@@ -572,7 +681,14 @@ export async function handleWebdavRestore(request, env) {
         return createJsonResponse(result);
     } catch (error) {
         return createJsonResponse(
-            { success: false, message: error.message || '恢复失败' },
+            {
+                success: false,
+                message:
+                    error.snapshotCreated !== undefined
+                        ? error.message
+                        : '恢复失败，请检查备份文件和存储配置',
+                snapshotCreated: error.snapshotCreated ?? false,
+            },
             error.status || 400
         );
     }

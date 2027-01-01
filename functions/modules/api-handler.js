@@ -185,7 +185,9 @@ async function readCollectionForUpdate(storageAdapter, key) {
         return storageAdapter.readCollectionStrictly(key);
     }
     const getAll =
-        key === KV_KEY_PROFILES ? storageAdapter.getAllProfiles : storageAdapter.getAllSubscriptions;
+        key === KV_KEY_PROFILES
+            ? storageAdapter.getAllProfiles
+            : storageAdapter.getAllSubscriptions;
     const items =
         typeof getAll === 'function'
             ? await getAll.call(storageAdapter)
@@ -608,7 +610,12 @@ export async function handleMisubsSave(request, env) {
 
         // 步骤6: 保存数据到存储（使用存储适配器）
         try {
-            if (diff) {
+            if (
+                storageAdapter.type === STORAGE_TYPES.D1 &&
+                typeof storageAdapter.replaceAllCollections === 'function'
+            ) {
+                await storageAdapter.replaceAllCollections(finalMisubs, finalProfiles, { diff });
+            } else if (diff) {
                 const [subsHandled, profilesHandled] = await Promise.all([
                     diff.subscriptions
                         ? applyRowLevelDiff(storageAdapter, 'subscriptions', diff.subscriptions)
@@ -767,17 +774,17 @@ export async function handleSettingsSave(request, env, context = null) {
             return createJsonResponse(
                 {
                     success: false,
-                    message: parseError.status === 413 ? parseError.message : '请求数据格式错误，请检查数据格式',
+                    message:
+                        parseError.status === 413
+                            ? parseError.message
+                            : '请求数据格式错误，请检查数据格式',
                 },
                 parseError.status || 400
             );
         }
         // 设置必须是普通对象：数组会把下标当成键合并进设置并持久化，null 则直接 500
         if (!isPlainSettingsObject(newSettings)) {
-            return createJsonResponse(
-                { success: false, message: '设置必须是 JSON 对象' },
-                400
-            );
+            return createJsonResponse({ success: false, message: '设置必须是 JSON 对象' }, 400);
         }
         // capabilities 是服务端派生的只读描述，任何客户端都不该把它写进设置。
         delete newSettings.capabilities;
@@ -928,7 +935,10 @@ export async function handleSettingsSave(request, env, context = null) {
             try {
                 await clearAllNodeCaches(storageAdapter);
             } catch (cacheError) {
-                console.warn('[API] Failed to purge node caches:', cacheError?.message || cacheError);
+                console.warn(
+                    '[API] Failed to purge node caches:',
+                    cacheError?.message || cacheError
+                );
             }
             const backfillContext = { ...(context || {}), env };
             const backfillRun = (async () => {
@@ -1098,7 +1108,8 @@ export async function handlePublicProfilesRequest(env) {
             type: customPageSource.type || 'html',
             content: customPageSource.content || '',
             css: customPageSource.css || '',
-            iframeUrl: typeof customPageSource.iframeUrl === 'string' ? customPageSource.iframeUrl : '',
+            iframeUrl:
+                typeof customPageSource.iframeUrl === 'string' ? customPageSource.iframeUrl : '',
             iframeHeight: customPageSource.iframeHeight || '100vh',
             iframeFullWidth: customPageSource.iframeFullWidth !== false,
             iframeAllowFullscreen: customPageSource.iframeAllowFullscreen !== false,

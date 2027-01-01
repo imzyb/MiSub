@@ -59,7 +59,7 @@
     const dataStore = useDataStore();
     const { settings, isDirty, isLoading } = storeToRefs(dataStore); // Use store refs
     const config = settings; // Compatibility alias for template
-    const { clearDirty } = dataStore; // Don't destructure markDirty directly
+
     if (isDev) {
         console.debug('Dashboard: setup running');
     }
@@ -282,7 +282,6 @@
                     nodes: manualNodes.value?.length,
                 });
             }
-            clearDirty();
         } catch (e) {
             console.error('Dashboard: initializeState error', e);
         }
@@ -315,16 +314,19 @@
 
     // --- 其他 JS 逻辑 (省略) ---
     const handleDiscard = async () => {
-        // 强制刷新数据，忽略缓存
-        await dataStore.fetchData(true);
-        showToast(t('notices.discardedChanges'));
+        const discarded = await dataStore.fetchData({ forceRefresh: true, discardChanges: true });
+        if (discarded === true) showToast(t('notices.discardedChanges'));
     };
 
     const handleSave = async () => {
         saveState.value = 'saving';
 
         try {
-            await dataStore.saveData();
+            const saved = await dataStore.saveData();
+            if (saved !== true) {
+                saveState.value = 'idle';
+                return;
+            }
 
             saveState.value = 'success';
 

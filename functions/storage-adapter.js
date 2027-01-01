@@ -883,6 +883,80 @@ class D1StorageAdapter {
         return true;
     }
 
+    invalidateCollectionCaches() {
+        invalidateD1CollectionCache(this.db, 'subscriptions');
+        invalidateD1CollectionCache(this.db, 'profiles');
+    }
+
+    /** 同一 D1 batch 中提交集合差异，不重写未变化的行。 */
+    async replaceAllCollections(subscriptions, profiles, options = {}) {
+        if (typeof this.db.batch !== 'function') {
+            throw new Error('D1 batch is required for atomic collection saves');
+        }
+        const collections = [
+            {
+                name: 'subscriptions',
+                next: Array.isArray(subscriptions) ? subscriptions : [],
+                requested: options.diff?.subscriptions,
+            },
+            {
+                name: 'profiles',
+                next: Array.isArray(profiles) ? profiles : [],
+                requested: options.diff?.profiles,
+            },
+        ];
+        const statements = [];
+        const changedCollections = new Set();
+        for (const collection of collections) {
+            const key =
+                collection.name === 'subscriptions' ? DATA_KEYS.SUBSCRIPTIONS : DATA_KEYS.PROFILES;
+            const current = await this.readCollectionStrictly(key);
+            const currentMap = new Map(
+                current.filter((item) => item?.id).map((item) => [item.id, item])
+            );
+            const nextMap = new Map(
+                collection.next.filter((item) => item?.id).map((item) => [item.id, item])
+            );
+            let allowedIds = null;
+            if (options.diff) {
+                if (!collection.requested) continue;
+                allowedIds = new Set(
+                    [
+                        ...(collection.requested.added || []).map((item) => item?.id),
+                        ...(collection.requested.updated || []).map((item) => item?.id),
+                        ...(collection.requested.removed || []),
+                    ].filter(Boolean)
+                );
+            }
+            const table = collection.name;
+            for (const item of collection.next) {
+                if (!item?.id || (allowedIds && !allowedIds.has(item.id))) continue;
+                const old = currentMap.get(item.id);
+                if (!old || JSON.stringify(old) !== JSON.stringify(item)) {
+                    statements.push(
+                        this.db
+                            .prepare(
+                                `INSERT INTO ${table} (id, data, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = CURRENT_TIMESTAMP`
+                            )
+                            .bind(item.id, JSON.stringify(item))
+                    );
+                    changedCollections.add(table);
+                }
+            }
+            for (const old of current) {
+                if (old?.id && !nextMap.has(old.id) && (!allowedIds || allowedIds.has(old.id))) {
+                    statements.push(
+                        this.db.prepare(`DELETE FROM ${table} WHERE id = ?`).bind(old.id)
+                    );
+                    changedCollections.add(table);
+                }
+            }
+        }
+        if (statements.length) await this.db.batch(statements);
+        for (const table of changedCollections) invalidateD1CollectionCache(this.db, table);
+        return true;
+    }
+
     /**
      * 解析 key，确定对应的表、查询字段和查询值
      */

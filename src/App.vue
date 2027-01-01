@@ -175,8 +175,7 @@
         window.addEventListener('misub:unauthorized', handleUnauthorized);
         initTheme();
         disposeRoutePrefetch = installRoutePrefetch(router);
-        const runIdle =
-            window.requestIdleCallback || ((fn) => window.setTimeout(fn, 1200));
+        const runIdle = window.requestIdleCallback || ((fn) => window.setTimeout(fn, 1200));
         runIdle(() => prefetchAllRoutes(router));
         await checkSession();
     });
@@ -259,8 +258,8 @@
         await dataStore.saveData();
     };
     const handleDiscard = async () => {
-        await dataStore.fetchData(true);
-        toastStore.showToast(t('notices.discardedChanges'));
+        const discarded = await dataStore.fetchData({ forceRefresh: true, discardChanges: true });
+        if (discarded === true) toastStore.showToast(t('notices.discardedChanges'));
     };
 
     const redirectUnauthenticatedRoute = () => {
