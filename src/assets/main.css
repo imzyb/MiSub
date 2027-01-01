@@ -479,6 +479,20 @@ textarea {
   }
 }
 
+@media (max-width: 639px) {
+  .nav-action-btn {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
+
+@media (min-width: 640px) {
+  .nav-action-btn {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+  }
+}
+
 /* ============================================
    触控目标（Touch Target）
    粗指针设备（手机 / 平板 / 触屏本）下保证最小可点击尺寸，避免图标按钮过小导致误触。

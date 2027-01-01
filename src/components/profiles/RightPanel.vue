@@ -214,7 +214,10 @@
                 <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{{
                     t('dashboard.linkCard.selectFormat')
                 }}</label>
-                <div class="grid gap-2" :class="compact ? 'grid-cols-2' : 'grid-cols-3'">
+                <div
+                    class="grid auto-rows-fr grid-cols-2 gap-2"
+                    :class="compact ? '' : 'sm:grid-cols-3'"
+                >
                     <button
                         v-for="(format, index) in formats"
                         :key="format"
@@ -231,9 +234,14 @@
                         {{ formatLabel(format) }}
                     </button>
                 </div>
-                <p class="mt-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-                    {{ t('dashboard.linkCard.singboxVersionHint') }}
-                </p>
+                <details class="mt-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                    <summary
+                        class="cursor-pointer select-none hover:text-gray-700 dark:hover:text-gray-300"
+                    >
+                        {{ t('dashboard.linkCard.singboxVersionHintTitle') }}
+                    </summary>
+                    <p class="mt-1">{{ t('dashboard.linkCard.singboxVersionHint') }}</p>
+                </details>
             </div>
 
             <div class="relative list-item-animation" style="--delay-index: 4">

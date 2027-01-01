@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
@@ -14,7 +16,12 @@ afterEach(() => {
     document.documentElement.classList.remove('dark');
 });
 
-async function render(component, props = {}, path = '/dashboard/settings/advanced') {
+async function render(
+    component,
+    props = {},
+    path = '/dashboard/settings/advanced',
+    locale = 'zh-CN'
+) {
     const router = createRouter({
         history: createMemoryHistory(),
         routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
@@ -23,7 +30,7 @@ async function render(component, props = {}, path = '/dashboard/settings/advance
     const wrapper = mount(component, {
         props,
         attachTo: document.body,
-        global: { plugins: [createPinia(), router, createI18n({ initialLocale: 'zh-CN' })] },
+        global: { plugins: [createPinia(), router, createI18n({ initialLocale: locale })] },
     });
     wrappers.push(wrapper);
     return wrapper;
@@ -65,5 +72,33 @@ describe('全局导航操作的可访问性', () => {
         expect(theme.attributes('aria-pressed')).toBe('false');
         await theme.trigger('click');
         expect(theme.attributes('aria-pressed')).toBe('true');
+    });
+
+    it('顶部操作按钮在移动端至少为 44px，桌面端保留 36px 紧凑档', () => {
+        const stylesheet = readFileSync(resolve(process.cwd(), 'src/assets/main.css'), 'utf8');
+        const baseRule = stylesheet.match(/\.nav-action-btn \{[\s\S]*?\n\}/)?.[0] ?? '';
+        expect(baseRule).toContain('min-width: 2.25rem;');
+        expect(baseRule).toContain('min-height: 2.25rem;');
+        expect(stylesheet).toMatch(
+            /@media\s*\(max-width:\s*639px\)[\s\S]*?\.nav-action-btn[\s\S]*?min-width:\s*2\.75rem;[\s\S]*?min-height:\s*2\.75rem;/
+        );
+        expect(stylesheet).toMatch(
+            /@media\s*\(min-width:\s*640px\)[\s\S]*?\.nav-action-btn[\s\S]*?min-width:\s*2\.25rem;[\s\S]*?min-height:\s*2\.25rem;/
+        );
+    });
+
+    it.each(['zh-CN', 'en-US'])('中英文使用相同顶部操作结构 %s', async (locale) => {
+        const wrapper = await render(
+            NavActionGroup,
+            { isLoggedIn: true, showSettings: true },
+            '/dashboard/settings/advanced',
+            locale
+        );
+        const controls = wrapper.findAll('button, a');
+        expect(controls.length).toBe(5);
+        expect(wrapper.findComponent(LanguageSwitcher).exists()).toBe(true);
+        expect(wrapper.findComponent(ThemeToggle).exists()).toBe(true);
+        expect(wrapper.find('button[aria-label]').exists()).toBe(true);
+        expect(locale).toMatch(/^(zh-CN|en-US)$/);
     });
 });

@@ -10,6 +10,7 @@
     import { useProfiles } from '../composables/useProfiles.js';
     import { useManualNodes } from '../composables/useManualNodes.js';
     import { formatBytes } from '../lib/utils.js';
+    import { getDashboardTraffic } from '../utils/dashboard-traffic.js';
     import { latestSubscriptionUpdate } from '../utils/subscription-last-update.js';
     import StatCards from '../components/features/Dashboard/StatCards.vue';
     import {
@@ -64,24 +65,7 @@
         return latest === null ? t('dashboard.never') : new Date(latest).toLocaleString();
     });
 
-    const trafficStats = computed(() => {
-        let totalUsed = 0;
-        let totalMax = 0;
-        (subscriptions.value || []).forEach((sub) => {
-            if (sub.excludeTraffic) return;
-            if (sub.userInfo) {
-                totalUsed += (sub.userInfo.upload || 0) + (sub.userInfo.download || 0);
-                totalMax += sub.userInfo.total || 0;
-            }
-        });
-        const percentage =
-            totalMax > 0 ? Math.min(100, (totalUsed / totalMax) * 100).toFixed(1) : 0;
-        return {
-            used: formatBytes(totalUsed),
-            total: formatBytes(totalMax),
-            percentage,
-        };
-    });
+    const trafficStats = computed(() => getDashboardTraffic(subscriptions.value || []));
 
     // 已忽略的待处理项，直接派生自设置（settings.dismissedHealthItems）。
     // 放在设置里而不是 localStorage，是为了跨设备同步。

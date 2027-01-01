@@ -149,7 +149,7 @@
                         ? t('dashboard.trafficLow')
                         : t('dashboard.trafficUsed', {
                               used: trafficStats.used,
-                              total: trafficStats.total,
+                              total: trafficStats.total ?? t('dashboard.trafficTotalUnknown'),
                           })
                 }}
             </p>
