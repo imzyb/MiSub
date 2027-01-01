@@ -37,6 +37,12 @@
         get: () => props.searchTerm,
         set: (val) => emit('update:searchTerm', val),
     });
+
+    const clearSearch = () => emit('update:searchTerm', '');
+    const showAllNodes = () => {
+        emit('update:searchTerm', '');
+        emit('set-group-filter', null);
+    };
 </script>
 
 <template>
@@ -56,15 +62,10 @@
             >
             <span
                 v-if="searchTerm"
+                data-testid="manual-node-search-result"
                 class="min-w-0 max-w-full truncate rounded-full bg-blue-100 px-2.5 py-0.5 text-sm font-semibold text-blue-700 dark:bg-blue-500/20 dark:text-blue-300"
             >
-                {{
-                    t('manualNodes.searchResult', {
-                        keyword: searchTerm,
-                        filtered: filteredNodesCount,
-                        total: manualNodesCount,
-                    })
-                }}
+                {{ t('manualNodes.searchResult', { filtered: filteredNodesCount }) }}
             </span>
             <div
                 data-testid="manual-node-toolbar-actions"
@@ -194,9 +195,19 @@
                     type="text"
                     v-model="searchModel"
                     :placeholder="t('manualNodes.searchPlaceholder')"
-                    class="min-h-11 w-full min-w-0 max-w-full rounded-lg border border-gray-200 bg-white py-2 pl-9 pr-3 text-sm shadow-xs focus:border-indigo-500 focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-indigo-500 dark:border-white/10 dark:bg-white/5"
+                    class="min-h-11 w-full min-w-0 max-w-full rounded-lg border border-gray-200 bg-white py-2 pl-9 pr-12 text-sm shadow-xs focus:border-indigo-500 focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-indigo-500 dark:border-white/10 dark:bg-white/5"
                     :aria-label="t('manualNodes.searchLabel')"
                 />
+                <button
+                    v-if="searchTerm"
+                    type="button"
+                    data-testid="manual-node-clear-search"
+                    class="absolute right-1 top-1/2 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white"
+                    :aria-label="t('manualNodes.clearSearch')"
+                    @click="clearSearch"
+                >
+                    ×
+                </button>
                 <svg
                     class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-gray-400"
                     xmlns="http://www.w3.org/2000/svg"
@@ -212,6 +223,15 @@
                     />
                 </svg>
             </div>
+            <button
+                v-if="searchTerm && filteredNodesCount === 0"
+                type="button"
+                data-testid="manual-node-show-all"
+                class="min-h-11 shrink-0 rounded-lg border border-indigo-200 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50 dark:border-indigo-700/50 dark:text-indigo-300 dark:hover:bg-indigo-900/30"
+                @click="showAllNodes"
+            >
+                {{ t('manualNodes.showAllResults') }}
+            </button>
             <div
                 class="flex shrink-0 items-center misub-radius-md bg-gray-200 p-0.5 dark:bg-gray-700"
             >

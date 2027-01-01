@@ -563,7 +563,10 @@
                                 >
                             </button>
                             <div data-testid="airport-group-actions" class="shrink-0">
-                                <MoreActionsMenu menu-width-class="w-56">
+                                <MoreActionsMenu
+                                    menu-width-class="w-56"
+                                    :label="`${groupDisplayName(group)} · ${t('actions.moreActions')}`"
+                                >
                                     <template #menu="{ close }">
                                         <button
                                             v-if="groupDetectedName(group)"

@@ -176,3 +176,42 @@ describe('manual node panel state', () => {
         expect(wrapper.getComponent(NodeTable).props('localSearchTerm')).toBe('missing-query');
     });
 });
+
+describe('manual node search feedback', () => {
+    it('shows only the match count in the search badge and offers a clear-search control', () => {
+        const { wrapper } = render(NodeActions, {
+            manualNodesCount: 5,
+            filteredNodesCount: 2,
+            searchTerm: 'alpha',
+        });
+
+        const badge = wrapper.get('[data-testid="manual-node-search-result"]');
+        expect(badge.text()).toContain('2');
+        expect(badge.text()).not.toContain('alpha');
+        expect(wrapper.get('[data-testid="manual-node-clear-search"]')).toBeTruthy();
+    });
+
+    it('clears the search term from the clear-search control', async () => {
+        const { wrapper } = render(NodeActions, { searchTerm: 'alpha', filteredNodesCount: 1 });
+
+        await wrapper.get('[data-testid="manual-node-clear-search"]').trigger('click');
+
+        expect(wrapper.emitted('update:searchTerm')).toEqual([['']]);
+    });
+
+    it('offers returning to all nodes when search and group filters have no matches', async () => {
+        const { wrapper } = render(NodeActions, {
+            manualNodesCount: 5,
+            filteredNodesCount: 0,
+            searchTerm: 'missing',
+            activeGroupFilter: 'group-a',
+        });
+
+        const recover = wrapper.get('[data-testid="manual-node-show-all"]');
+        expect(recover.text()).toContain('全部');
+        await recover.trigger('click');
+
+        expect(wrapper.emitted('update:searchTerm')).toEqual([['']]);
+        expect(wrapper.emitted('set-group-filter')).toEqual([[null]]);
+    });
+});
