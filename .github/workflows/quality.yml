@@ -1,0 +1,72 @@
+name: Quality checks
+
+on:
+    pull_request:
+    push:
+        branches: [main]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    quality:
+        name: Unit tests, lint, and build
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
+                  fetch-depth: 0
+            - name: Set up Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: '22'
+                  cache: npm
+            - name: Install dependencies
+              run: npm ci
+            - name: Changed-files format
+              env:
+                  FORMAT_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+              run: node scripts/check-changed-format.mjs --base "$FORMAT_BASE"
+            - name: Unit tests
+              run: npm run test:run
+            - name: Lint
+              run: npm run lint
+            - name: Build
+              run: npm run build
+
+    browser:
+        name: Chromium browser regression
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
+            - name: Set up Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: '22'
+                  cache: npm
+            - name: Install dependencies
+              run: npm ci
+            - name: Install Chromium
+              run: npx playwright install --with-deps chromium
+            - name: Browser regression
+              run: npm run test:browser
+            - name: Upload browser failure evidence
+              if: failure()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: browser-failure-${{ github.run_id }}-${{ github.run_attempt }}
+                  path: test-results/
+                  if-no-files-found: warn
+                  retention-days: 7
