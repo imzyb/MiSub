@@ -16,7 +16,7 @@ concurrency:
 jobs:
     quality:
         name: Unit tests, lint, and build
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         timeout-minutes: 20
         steps:
             - name: Checkout
@@ -44,7 +44,7 @@ jobs:
 
     browser:
         name: Chromium browser regression
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         timeout-minutes: 20
         steps:
             - name: Checkout

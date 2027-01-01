@@ -32,7 +32,7 @@ npm run test:browser
 
 `.github/workflows/quality.yml` 响应所有 pull request、推送至 `main` 和手动触发。工作流仅授予 `contents` 读取权限，两次 checkout 均关闭凭据持久化。同一工作流及 ref 的新运行会取消过时运行。
 
-两个独立 job 均使用 Ubuntu、Node.js 22、npm 缓存和 `npm ci`，各自最多运行 20 分钟。
+两个独立 job 均使用 Ubuntu 24.04、Node.js 22、npm 缓存和 `npm ci`，各自最多运行 20 分钟。
 
 - `quality` checkout 获取完整历史，依次执行增量格式检查、单元测试、ESLint 和生产构建。
 - `browser` 安装 Chromium 及系统依赖后执行 `npm run test:browser`。失败时上传 `test-results/` 中的截图和日志，产物保留 7 天。没有产物时上传步骤会警告，原始失败保留在 job 日志中。

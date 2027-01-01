@@ -36,7 +36,7 @@ describe('quality workflow contract', () => {
         '%s uses a clean Node 22 install and no checkout credentials',
         (name) => {
             const job = readWorkflow().jobs[name];
-            expect(job['runs-on']).toBe('ubuntu-latest');
+            expect(job['runs-on']).toBe('ubuntu-24.04');
             expect(job['timeout-minutes']).toBeGreaterThan(0);
             const checkout = job.steps.find((step) => step.uses?.startsWith('actions/checkout@'));
             expect(checkout.with['persist-credentials']).toBe(false);
