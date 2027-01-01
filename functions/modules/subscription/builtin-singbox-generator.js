@@ -41,14 +41,7 @@ function parsePort(port) {
 
 // sing-box 的传输类型只有 http / ws / grpc / quic / httpupgrade，TCP（默认）不输出 transport。
 // 写成 type: 'tcp' 或 'h2' 会让 sing-box 在启动时拒绝整份配置。
-const SINGBOX_TRANSPORT_TYPES = new Set([
-    'http',
-    'ws',
-    'grpc',
-    'quic',
-    'httpupgrade',
-    'xhttp',
-]);
+const SINGBOX_TRANSPORT_TYPES = new Set(['http', 'ws', 'grpc', 'quic', 'httpupgrade', 'xhttp']);
 
 /**
  * 按 Clash 的 network 字段填充 sing-box 的 transport。
@@ -192,12 +185,20 @@ function buildOutbound(proxy) {
                 path: wsOpts?.path || '/',
                 headers: wsOpts?.headers || {},
             };
+        } else if (!buildV2RayTransport(outbound, proxy)) {
+            return null;
         }
     } else if (type === 'hysteria2' || type === 'hy2') {
         outbound.type = 'hysteria2';
         outbound.server = server;
         outbound.server_port = port;
         outbound.password = proxy.password || '';
+        if (proxy.obfs === 'salamander') {
+            outbound.obfs = {
+                type: 'salamander',
+                password: proxy['obfs-password'] || '',
+            };
+        }
         outbound.tls = {
             enabled: true,
             server_name: proxy.sni || proxy.servername || server,
@@ -227,7 +228,6 @@ function buildOutbound(proxy) {
             enabled: true,
             server_name: proxy.sni || proxy.servername || server,
         };
-        if (proxy.alpn) outbound.tls.alpn = Array.isArray(proxy.alpn) ? proxy.alpn : [proxy.alpn];
     } else if (type === 'anytls') {
         outbound.type = 'anytls';
         outbound.server = server;
@@ -275,21 +275,24 @@ function buildOutbound(proxy) {
         return null;
     }
 
-    if (proxy['skip-cert-verify'] === true || proxy.skipCertVerify === true) {
-        outbound.tls = outbound.tls || {};
-        outbound.tls.enabled = true;
-        outbound.tls.insecure = true;
-    }
-    if (
-        (proxy.sni || proxy.servername) &&
-        ((type !== 'ss' && type !== 'shadowsocks') || proxy.tls || outbound.tls?.enabled)
-    ) {
-        outbound.tls = outbound.tls || {};
-        outbound.tls.server_name = proxy.sni || proxy.servername;
-    }
-    if (proxy['client-fingerprint']) {
-        outbound.tls = outbound.tls || {};
-        outbound.tls.utls = { enabled: true, fingerprint: proxy['client-fingerprint'] };
+    // Shadowsocks 的 TLS 由 SIP003 插件处理，出站 schema 不接受顶层 tls。
+    if (type !== 'ss' && type !== 'shadowsocks') {
+        if (proxy['skip-cert-verify'] === true || proxy.skipCertVerify === true) {
+            outbound.tls = outbound.tls || {};
+            outbound.tls.enabled = true;
+            outbound.tls.insecure = true;
+        }
+        if (proxy.sni || proxy.servername) {
+            outbound.tls = outbound.tls || {};
+            outbound.tls.server_name = proxy.sni || proxy.servername;
+        }
+        if (proxy['client-fingerprint']) {
+            outbound.tls = outbound.tls || {};
+            outbound.tls.utls = { enabled: true, fingerprint: proxy['client-fingerprint'] };
+        }
+        if (outbound.tls?.enabled && proxy.alpn) {
+            outbound.tls.alpn = Array.isArray(proxy.alpn) ? proxy.alpn : [proxy.alpn];
+        }
     }
 
     if (proxy.tfo) {

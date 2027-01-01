@@ -10,6 +10,8 @@
         "preview": "vite preview",
         "test": "vitest --passWithNoTests",
         "test:run": "vitest run --passWithNoTests",
+        "test:clients": "node scripts/check-client-configs.mjs",
+        "install:clients": "node scripts/install-client-validators.mjs",
         "test:browser": "node scripts/browser-regression.mjs",
         "quality": "npm run test:run && npm run lint && npm run build",
         "test:coverage": "vitest run --coverage --passWithNoTests",
