@@ -66,6 +66,9 @@ import {
 import { handleProfileMode } from './profile-handler.js';
 import { getBuiltinTemplate } from './builtin-template-registry.js';
 import { assertPublicNetworkUrl } from '../security-utils.js';
+import { createPerformanceDiagnostics, safePerformanceLog } from './performance-diagnostics.js';
+
+const performanceDiagnostics = createPerformanceDiagnostics();
 
 function maskSensitiveLogValue(value) {
     const text = String(value ?? '');
@@ -624,6 +627,25 @@ export function shouldRenderClashYamlProfileTemplateLocally({
  * @returns {Promise<Response>} HTTP响应
  */
 export async function handleMisubRequest(context) {
+    const diagnosticRecord = performanceDiagnostics.start(context);
+    let responseStatus;
+    let outcome = 'success';
+    try {
+        const response = await handleMisubRequestInternal(context, diagnosticRecord);
+        responseStatus = response?.status;
+        return response;
+    } catch (error) {
+        outcome = 'error';
+        throw error;
+    } finally {
+        safePerformanceLog(performanceDiagnostics, diagnosticRecord, {
+            status: responseStatus,
+            outcome,
+        });
+    }
+}
+
+async function handleMisubRequestInternal(context, diagnosticRecord) {
     const { request, env } = context;
     const url = new URL(request.url);
     const userAgentHeader = request.headers.get('User-Agent') || 'Unknown';
@@ -633,6 +655,7 @@ export async function handleMisubRequest(context) {
     );
     console.log(`[MiSub UA] ${userAgentHeader}`);
 
+    performanceDiagnostics.begin(diagnosticRecord, 'storageMs');
     const storageAdapter = StorageFactory.createAdapter(
         env,
         await StorageFactory.getStorageType(env)
@@ -643,6 +666,7 @@ export async function handleMisubRequest(context) {
         storageAdapter.getAllSubscriptions(),
         storageAdapter.getAllProfiles(),
     ]);
+    performanceDiagnostics.end(diagnosticRecord, 'storageMs');
     const settings = settingsData || {};
 
     // 自动迁移旧版 profile ID（去除 'profile_' 前缀）
@@ -1207,6 +1231,7 @@ export async function handleMisubRequest(context) {
     const domain = url.hostname;
     let combinedNodeList;
     let cacheHeaders;
+    performanceDiagnostics.begin(diagnosticRecord, 'nodesMs');
     try {
         ({ combinedNodeList, cacheHeaders } = await resolveNodeListWithCache({
             storageAdapter,
@@ -1219,7 +1244,10 @@ export async function handleMisubRequest(context) {
             // 让聚合缓存按「是否注入伪节点」区分，开关一变旧缓存立即失效。
             cacheFlags: { trafficNodes: config.enableTrafficNode === true },
         }));
+        performanceDiagnostics.end(diagnosticRecord, 'nodesMs');
+        performanceDiagnostics.begin(diagnosticRecord, 'renderMs');
     } catch (error) {
+        performanceDiagnostics.end(diagnosticRecord, 'nodesMs');
         if (
             !url.searchParams.has('callback_token') &&
             !shouldSkipLogging &&

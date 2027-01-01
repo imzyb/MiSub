@@ -8,6 +8,31 @@ function createStorage(cachedData) {
 }
 
 describe('resolveNodeListWithCache', () => {
+    it('preserves optional context compatibility', async () => {
+        const result = await resolveNodeListWithCache({
+            storageAdapter: createStorage(null),
+            cacheKey: 'optional-context',
+            refreshNodes: async () => 'trojan://synthetic@192.0.2.1:443',
+            targetMisubsCount: 1,
+        });
+        expect(result.cacheHeaders['X-Cache-Status']).toBe('MISS');
+    });
+
+    it('records forced refresh as BYPASS without changing the MISS response header', async () => {
+        const context = {};
+        const storageAdapter = createStorage(null);
+        const result = await resolveNodeListWithCache({
+            storageAdapter,
+            cacheKey: 'force-refresh',
+            forceRefresh: true,
+            refreshNodes: async () => 'trojan://synthetic@192.0.2.1:443',
+            context,
+            targetMisubsCount: 1,
+        });
+        expect(context.cacheStatus).toBe('BYPASS');
+        expect(storageAdapter.get).not.toHaveBeenCalled();
+        expect(result.cacheHeaders['X-Cache-Status']).toBe('MISS');
+    });
     it('returns a fresh non-empty cache without refreshing', async () => {
         const refreshNodes = vi.fn().mockResolvedValue('trojan://password@1.2.3.5:443#JP-01');
         const context = {};
@@ -33,6 +58,9 @@ describe('resolveNodeListWithCache', () => {
         expect(context.generationStats.totalNodes).toBe(1);
         expect(context.generationStats.cached).toBe(true);
         expect(context.generationStats.successCount).toBe(0);
+        context.generationStats = { totalNodes: 99, successCount: 2 };
+        expect(context.foregroundGenerationStats.totalNodes).toBe(1);
+        expect(context.foregroundGenerationStats.cached).toBe(true);
     });
 
     it('refreshes synchronously when a fresh cache contains zero nodes', async () => {
