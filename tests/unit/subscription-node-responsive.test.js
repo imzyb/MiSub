@@ -14,7 +14,7 @@ function render(component, props, locale) {
         props,
         global: {
             plugins: [createPinia(), createI18n({ initialLocale: locale })],
-            stubs: { Card: true, MoreActionsMenu: true, PanelPagination: true },
+            stubs: { Card: true, PanelPagination: true },
         },
     });
     wrappers.push(wrapper);
@@ -41,21 +41,21 @@ for (const locale of ['zh-CN', 'en-US']) {
                 locale
             );
             const header = wrapper.get('[data-testid="airport-group-header"]');
-            expect(header.classes()).toEqual(expect.arrayContaining(['flex-col', 'lg:flex-row']));
+            expect(header.classes()).toEqual(expect.arrayContaining(['items-center', 'gap-3']));
             const toggle = header.get('button[aria-expanded]');
             expect(toggle.classes()).toContain('min-h-11');
             expect(toggle.get('span[title]').attributes('title')).toBe(
                 subscriptions[0].airportIdentity.name
             );
             const actions = header.get('[data-testid="airport-group-actions"]');
-            expect(actions.classes()).toEqual(
-                expect.arrayContaining(['flex-wrap', 'w-full', 'lg:w-auto'])
-            );
+            expect(actions.classes()).toEqual(expect.arrayContaining(['shrink-0']));
             expect(
                 actions.findAll('button').every((button) => button.classes().includes('min-h-11'))
             ).toBe(true);
             await toggle.trigger('click');
             expect(toggle.attributes('aria-expanded')).toBe('true');
+            expect(actions.find('[role="menu"]').exists()).toBe(false);
+            await actions.get('button[aria-haspopup="menu"]').trigger('click');
             await actions.get('button[data-testid="split-airport-group"]').trigger('click');
             expect(wrapper.emitted('split-airport-group').map((event) => event[0])).toEqual([
                 ['a'],

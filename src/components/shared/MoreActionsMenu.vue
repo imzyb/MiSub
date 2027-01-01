@@ -116,7 +116,7 @@
             aria-haspopup="menu"
             :aria-label="t('actions.bulkActions')"
             :aria-controls="menuId"
-            class="p-2.5 misub-radius-md hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+            class="min-h-11 min-w-11 p-2.5 misub-radius-md hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
         >
             <svg
                 xmlns="http://www.w3.org/2000/svg"
