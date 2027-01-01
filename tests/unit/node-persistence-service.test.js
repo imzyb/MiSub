@@ -13,7 +13,8 @@ function createD1() {
     const rows = new Map();
     const api = (q, args) => ({
         async run() {
-            if (/^CREATE /i.test(q) || /^ALTER /i.test(q) || /^DROP /i.test(q)) return { success: true };
+            if (/^CREATE /i.test(q) || /^ALTER /i.test(q) || /^DROP /i.test(q))
+                return { success: true };
             if (/^INSERT INTO subscription_node_snapshots/i.test(q)) {
                 const [
                     subscriptionId,
@@ -47,7 +48,8 @@ function createD1() {
         },
         async first() {
             if (/FROM sqlite_master/i.test(q)) return null;
-            if (/SELECT \* FROM subscription_node_snapshots/i.test(q)) return rows.get(args[0]) || null;
+            if (/SELECT \* FROM subscription_node_snapshots/i.test(q))
+                return rows.get(args[0]) || null;
             return null;
         },
         async all() {
@@ -99,9 +101,9 @@ describe('D1 节点持久化服务（单行快照）', () => {
         });
 
         const env = { MISUB_DB: createD1() };
-        expect(isNodePersistenceEnabled(env, { storageType: 'kv', enableNodePersistence: true })).toBe(
-            false
-        );
+        expect(
+            isNodePersistenceEnabled(env, { storageType: 'kv', enableNodePersistence: true })
+        ).toBe(false);
         expect(
             isNodePersistenceEnabled(env, { storageType: 'd1', enableNodePersistence: true })
         ).toBe(true);
@@ -171,7 +173,10 @@ describe('D1 节点持久化服务（单行快照）', () => {
         );
         await refreshSubscriptionSnapshot(env, SUB);
 
-        vi.stubGlobal('fetch', vi.fn(async () => new Response('Forbidden', { status: 403 })));
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response('Forbidden', { status: 403 }))
+        );
         const failed = await refreshSubscriptionSnapshot(env, SUB);
         expect(failed.success).toBe(false);
 

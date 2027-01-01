@@ -62,9 +62,7 @@ describe('内置规则 - 国内直连（域名维度 + IP 维度）', () => {
         expect(providers.ADS.url).toContain(GH_PROXY_BASE);
 
         const surgeRules = getBuiltinRules('RELAY', 'surge', { isChinaClient: true });
-        expect(surgeRules).toContain(
-            `RULE-SET,${GH_PROXY_BASE}${ACL4SSR_CN_DOMAIN},DIRECT`
-        );
+        expect(surgeRules).toContain(`RULE-SET,${GH_PROXY_BASE}${ACL4SSR_CN_DOMAIN},DIRECT`);
 
         // 国外请求方保持 raw 直连
         const foreignRules = getBuiltinRules('RELAY', 'surge');
@@ -181,9 +179,7 @@ describe('内置生成器 - 国内直连兜底能力', () => {
 
         expect(providerUrls.length).toBeGreaterThan(0);
         for (const url of providerUrls) {
-            expect(url.startsWith(`${GH_PROXY_BASE}https://raw.githubusercontent.com/`)).toBe(
-                true
-            );
+            expect(url.startsWith(`${GH_PROXY_BASE}https://raw.githubusercontent.com/`)).toBe(true);
         }
     });
 
@@ -193,8 +189,14 @@ describe('内置生成器 - 国内直连兜底能力', () => {
         );
 
         const rules = parsed.route.rules;
-        const geositeIdx = indexOfRule(rules, (r) => Array.isArray(r.rule_set) && r.rule_set.includes('geosite-cn'));
-        const geoipIdx = indexOfRule(rules, (r) => Array.isArray(r.rule_set) && r.rule_set.includes('geoip-cn'));
+        const geositeIdx = indexOfRule(
+            rules,
+            (r) => Array.isArray(r.rule_set) && r.rule_set.includes('geosite-cn')
+        );
+        const geoipIdx = indexOfRule(
+            rules,
+            (r) => Array.isArray(r.rule_set) && r.rule_set.includes('geoip-cn')
+        );
 
         expect(geositeIdx).toBeGreaterThan(-1);
         expect(geositeIdx).toBeLessThan(geoipIdx);
@@ -204,7 +206,12 @@ describe('内置生成器 - 国内直连兜底能力', () => {
             rules,
             (r) => Array.isArray(r.domain_suffix) && r.domain_suffix.includes('cn')
         );
-        const lastCnSuffixIdx = rules.length - 1 - [...rules].reverse().findIndex((r) => Array.isArray(r.domain_suffix) && r.domain_suffix.includes('cn'));
+        const lastCnSuffixIdx =
+            rules.length -
+            1 -
+            [...rules]
+                .reverse()
+                .findIndex((r) => Array.isArray(r.domain_suffix) && r.domain_suffix.includes('cn'));
         expect(firstCnSuffixIdx).toBeGreaterThan(-1);
         expect(firstCnSuffixIdx).toBeLessThan(geoipIdx);
         expect(lastCnSuffixIdx).toBe(firstCnSuffixIdx);

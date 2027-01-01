@@ -230,7 +230,10 @@ CREATE INDEX IF NOT EXISTS idx_settings_updated_at ON settings(updated_at);`;
                         >
                             {{ t('systemSettings.startMigration') }}
                         </button>
-                        <CopyButton :value="SCHEMA_SQL" :label="t('systemSettings.copySchemaSql')" />
+                        <CopyButton
+                            :value="SCHEMA_SQL"
+                            :label="t('systemSettings.copySchemaSql')"
+                        />
                     </div>
                 </div>
             </div>

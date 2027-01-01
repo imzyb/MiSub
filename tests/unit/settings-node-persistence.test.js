@@ -101,10 +101,9 @@ describe('设置保存：节点持久化的可用性校验', () => {
             autoUpdateInterval: 30,
         };
         const { handleSettingsSave } = await import('../../functions/modules/api-handler.js');
-        const response = await handleSettingsSave(
-            saveRequest({ enableNodePersistence: false }),
-            { MISUB_DB: {} }
-        );
+        const response = await handleSettingsSave(saveRequest({ enableNodePersistence: false }), {
+            MISUB_DB: {},
+        });
         const body = await response.json();
 
         expect(body.data.enableNodePersistence).toBe(false);

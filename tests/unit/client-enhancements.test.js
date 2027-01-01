@@ -27,7 +27,9 @@ describe('域名嗅探（sniffer）与 DoH 增强在所有渲染出口生效', (
             'parse-pure-ip': true,
             'override-destination': true,
         });
-        expect(Object.keys(cfg.sniffer.sniff)).toEqual(expect.arrayContaining(['TLS', 'HTTP', 'QUIC']));
+        expect(Object.keys(cfg.sniffer.sniff)).toEqual(
+            expect.arrayContaining(['TLS', 'HTTP', 'QUIC'])
+        );
         expect(cfg.sniffer['skip-domain']).toEqual(
             expect.arrayContaining(['Mijia Cloud', '+.push.apple.com'])
         );

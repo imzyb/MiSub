@@ -75,5 +75,4 @@ describe('批量导入：v2rayn:// 需要走后端解析', () => {
         expect(post).toHaveBeenCalledTimes(1);
         expect(addedNodes[0].url).toBe(CONVERTED_URI);
     });
-
 });

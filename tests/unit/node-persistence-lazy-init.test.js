@@ -9,13 +9,20 @@ function createD1() {
     const rows = new Map();
     const api = (q, args) => ({
         async run() {
-            if (/^CREATE /i.test(q) || /^ALTER /i.test(q) || /^DROP /i.test(q)) return { success: true };
+            if (/^CREATE /i.test(q) || /^ALTER /i.test(q) || /^DROP /i.test(q))
+                return { success: true };
             if (/^INSERT INTO subscription_node_snapshots/i.test(q)) {
                 const [id, fp, state, nodesJson, count, userJson, lastOk, lastTry, lastErr] = args;
                 rows.set(id, {
-                    subscription_id: id, config_fingerprint: fp, state,
-                    nodes_json: nodesJson, node_count: count, user_info_json: userJson,
-                    last_success_at: lastOk, last_attempt_at: lastTry, last_error: lastErr,
+                    subscription_id: id,
+                    config_fingerprint: fp,
+                    state,
+                    nodes_json: nodesJson,
+                    node_count: count,
+                    user_info_json: userJson,
+                    last_success_at: lastOk,
+                    last_attempt_at: lastTry,
+                    last_error: lastErr,
                 });
                 return { success: true };
             }
@@ -23,7 +30,8 @@ function createD1() {
         },
         async first() {
             if (/FROM sqlite_master/i.test(q)) return null;
-            if (/SELECT \* FROM subscription_node_snapshots/i.test(q)) return rows.get(args[0]) || null;
+            if (/SELECT \* FROM subscription_node_snapshots/i.test(q))
+                return rows.get(args[0]) || null;
             return null;
         },
         async all() {
@@ -37,7 +45,12 @@ function createD1() {
         rows,
         prepare(sql) {
             const q = String(sql).replace(/\s+/g, ' ').trim();
-            return { bind: (...a) => api(q, a), run: () => api(q, []).run(), all: () => api(q, []).all(), first: () => api(q, []).first() };
+            return {
+                bind: (...a) => api(q, a),
+                run: () => api(q, []).run(),
+                all: () => api(q, []).all(),
+                first: () => api(q, []).first(),
+            };
         },
     };
 }
@@ -55,9 +68,16 @@ function makeStorage() {
     const writes = [];
     return {
         writes,
-        async get() { return null; },
-        async put(key) { writes.push(key); return true; },
-        async getAllSubscriptions() { return [SUB]; },
+        async get() {
+            return null;
+        },
+        async put(key) {
+            writes.push(key);
+            return true;
+        },
+        async getAllSubscriptions() {
+            return [SUB];
+        },
     };
 }
 
@@ -82,13 +102,25 @@ describe('节点持久化：首次访问才拉取（懒初始化）', () => {
         const context = { env, storage, config: CONFIG, waitUntil: () => {} };
 
         const first = await generateCombinedNodeList(
-            context, CONFIG, 'ClashMeta', [SUB], '', { enableSubscriptions: false }, false
+            context,
+            CONFIG,
+            'ClashMeta',
+            [SUB],
+            '',
+            { enableSubscriptions: false },
+            false
         );
         expect(fetchCalls).toBe(1);
         expect(first.trim()).toBe('trojan://pass@a.example:443#HK');
 
         const second = await generateCombinedNodeList(
-            context, CONFIG, 'ClashMeta', [SUB], '', { enableSubscriptions: false }, false
+            context,
+            CONFIG,
+            'ClashMeta',
+            [SUB],
+            '',
+            { enableSubscriptions: false },
+            false
         );
         expect(fetchCalls).toBe(1);
         expect(second.trim()).toBe('trojan://pass@a.example:443#HK');

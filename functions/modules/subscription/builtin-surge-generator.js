@@ -26,7 +26,7 @@ import {
 function cleanControlChars(str) {
     if (typeof str !== 'string') return str;
     // 移除控制字符，但保留换行(\n)、回车(\r)、制表符(\t)
-    // eslint-disable-next-line no-control-regex
+
     return str.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
 }
 
@@ -92,7 +92,13 @@ export function clashProxyToSurgeResult(proxy) {
         const plugin = proxy.plugin || '';
         const opts = proxy['plugin-opts'] || proxy.pluginOpts || {};
 
-        if (plugin === 'obfs-local' || plugin === 'obfs' || opts.mode === 'http' || opts.mode === 'tls' || proxy.obfs) {
+        if (
+            plugin === 'obfs-local' ||
+            plugin === 'obfs' ||
+            opts.mode === 'http' ||
+            opts.mode === 'tls' ||
+            proxy.obfs
+        ) {
             const obfsMode = opts.mode || proxy.obfs;
             if (obfsMode) parts.push(`obfs=${obfsMode}`);
             const obfsHost = opts.host || proxy['obfs-host'];

@@ -292,7 +292,11 @@ export async function handleExternalSubscriptionsRequest(request, env, selector 
         });
         const { page, pageSize } = parsePagination(url);
         return createExternalSuccess(
-            paginate((await withSnapshots(env, filtered)).map(toExternalSubscription), page, pageSize),
+            paginate(
+                (await withSnapshots(env, filtered)).map(toExternalSubscription),
+                page,
+                pageSize
+            ),
             200,
             buildListMeta({ page, pageSize, total: filtered.length })
         );
@@ -302,9 +306,7 @@ export async function handleExternalSubscriptionsRequest(request, env, selector 
         const item = await getSubscriptionById(storageAdapter, id);
         if (!item)
             return createExternalError('subscription_not_found', 'Subscription not found', 404);
-        return createExternalSuccess(
-            toExternalSubscription((await withSnapshots(env, [item]))[0])
-        );
+        return createExternalSuccess(toExternalSubscription((await withSnapshots(env, [item]))[0]));
     }
 
     if (request.method === 'POST' && !id) {

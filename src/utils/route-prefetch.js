@@ -20,7 +20,7 @@ function collectLoaders(router, target) {
     const loaders = [];
     for (const record of resolved?.matched || []) {
         for (const component of Object.values(record.components || {})) {
-            if (typeof component === "function") loaders.push(component);
+            if (typeof component === 'function') loaders.push(component);
         }
     }
     return loaders;
@@ -34,7 +34,7 @@ export function prefetchRoute(router, target) {
         invoked.add(load);
         try {
             const pending = load();
-            if (pending && typeof pending.catch === "function") {
+            if (pending && typeof pending.catch === 'function') {
                 pending.catch(() => invoked.delete(load));
             }
         } catch {
@@ -54,20 +54,20 @@ export function prefetchAllRoutes(router) {
 
 /** 从 DOM 事件里取出站内链接地址。 */
 export function routeHrefFromEvent(event) {
-    const anchor = event?.target?.closest?.("a[href]");
-    if (!anchor) return "";
-    if (anchor.target && anchor.target !== "_self") return "";
-    if (anchor.hasAttribute("download")) return "";
+    const anchor = event?.target?.closest?.('a[href]');
+    if (!anchor) return '';
+    if (anchor.target && anchor.target !== '_self') return '';
+    if (anchor.hasAttribute('download')) return '';
 
-    const href = anchor.getAttribute("href") || "";
-    if (!href.startsWith("/") || href.startsWith("//")) return "";
+    const href = anchor.getAttribute('href') || '';
+    if (!href.startsWith('/') || href.startsWith('//')) return '';
 
     return href;
 }
 
 /** 绑定 hover / focus / 触摸预取，返回解绑函数。 */
 export function installRoutePrefetch(router, doc) {
-    const target = doc || (typeof document !== "undefined" ? document : null);
+    const target = doc || (typeof document !== 'undefined' ? document : null);
     if (!router || !target) return () => {};
 
     const onIntent = (event) => {
@@ -75,13 +75,13 @@ export function installRoutePrefetch(router, doc) {
         if (href) prefetchRoute(router, href);
     };
 
-    target.addEventListener("mouseover", onIntent, { passive: true });
-    target.addEventListener("focusin", onIntent, { passive: true });
-    target.addEventListener("pointerdown", onIntent, { passive: true });
+    target.addEventListener('mouseover', onIntent, { passive: true });
+    target.addEventListener('focusin', onIntent, { passive: true });
+    target.addEventListener('pointerdown', onIntent, { passive: true });
 
     return () => {
-        target.removeEventListener("mouseover", onIntent);
-        target.removeEventListener("focusin", onIntent);
-        target.removeEventListener("pointerdown", onIntent);
+        target.removeEventListener('mouseover', onIntent);
+        target.removeEventListener('focusin', onIntent);
+        target.removeEventListener('pointerdown', onIntent);
     };
 }

@@ -37,9 +37,8 @@ async function statusFor(path, profiles, settings = { profileToken: 'tok' }) {
     createAdapter.mockReturnValue(createStorageAdapter({ settings, profiles }));
     const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
-        const { handleMisubRequest } = await import(
-            '../../functions/modules/subscription/main-handler.js'
-        );
+        const { handleMisubRequest } =
+            await import('../../functions/modules/subscription/main-handler.js');
         const response = await handleMisubRequest({
             request: new Request('https://misub.example' + path, {
                 headers: { 'User-Agent': 'ClashMeta' },
@@ -75,7 +74,9 @@ describe('public profile routing (issue #538)', () => {
     });
 
     it('serves a legacy profile by its migrated linkId (= own id)', async () => {
-        expect(await statusFor('/tok/uuid-legacy', [baseProfile({ linkId: 'uuid-legacy' })])).toBe(200);
+        expect(await statusFor('/tok/uuid-legacy', [baseProfile({ linkId: 'uuid-legacy' })])).toBe(
+            200
+        );
     });
 
     it('keeps a profile reachable by id before migration lands', async () => {

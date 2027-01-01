@@ -39,10 +39,7 @@ describe('validateProfileAliases', () => {
     });
 
     it('rejects an alias equal to another profile id', () => {
-        const result = validateProfileAliases([
-            { id: 'id-a', customId: 'id-b' },
-            { id: 'id-b' },
-        ]);
+        const result = validateProfileAliases([{ id: 'id-a', customId: 'id-b' }, { id: 'id-b' }]);
         expect(result.ok).toBe(false);
         expect(result.code).toBe('profile_alias_conflict');
     });
@@ -102,10 +99,7 @@ describe('validateProfileAliases 存量豁免', () => {
     });
 
     it('存量豁免不影响冲突检测', () => {
-        const stored = [
-            { id: 'p1', customId: 'home' },
-            { id: 'p2' },
-        ];
+        const stored = [{ id: 'p1', customId: 'home' }, { id: 'p2' }];
         const incoming = [
             { id: 'p1', customId: 'home' },
             { id: 'p2', customId: 'home' },
@@ -117,10 +111,7 @@ describe('validateProfileAliases 存量豁免', () => {
     });
 
     it('把历史超长值复制给另一个组会被判为非法', () => {
-        const stored = [
-            { id: 'p1', customId: LEGACY_LONG_ID },
-            { id: 'p2' },
-        ];
+        const stored = [{ id: 'p1', customId: LEGACY_LONG_ID }, { id: 'p2' }];
         const incoming = [
             { id: 'p1', customId: LEGACY_LONG_ID },
             { id: 'p2', customId: LEGACY_LONG_ID },

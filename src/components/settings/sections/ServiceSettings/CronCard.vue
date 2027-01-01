@@ -44,7 +44,6 @@
         }
         return `curl -H "Authorization: Bearer ${secret.replace(/"/g, '\\"')}" ${window.location.origin}/cron`;
     });
-
 </script>
 
 <template>

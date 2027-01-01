@@ -248,9 +248,15 @@ describe('Surge 内置生成器', () => {
                 'vless://2cae91b3-f85c-433b-88ee-a002b9ed6d61@1.2.3.4:443?type=xhttp&security=reality&sni=www.microsoft.com&pbk=PUBKEY&path=%2Fxhttp#Proxy-XHTTP',
             ].join('\n');
             const result = generateBuiltinSurgeConfig(nodes);
-            expect(result).toContain('Proxy-WS = vless, example.com, 443, username=2cae91b3-f85c-433b-88ee-a002b9ed6d61, tls=true, ws=true, ws-path=/vless');
-            expect(result).toContain('Proxy-gRPC = vless, example.com, 443, username=2cae91b3-f85c-433b-88ee-a002b9ed6d61, tls=true, grpc=true, grpc-service-name=mygrpc');
-            expect(result).toContain('Proxy-XHTTP = vless, 1.2.3.4, 443, username=2cae91b3-f85c-433b-88ee-a002b9ed6d61, reality-public-key=PUBKEY, xhttp=true, xhttp-path=/xhttp');
+            expect(result).toContain(
+                'Proxy-WS = vless, example.com, 443, username=2cae91b3-f85c-433b-88ee-a002b9ed6d61, tls=true, ws=true, ws-path=/vless'
+            );
+            expect(result).toContain(
+                'Proxy-gRPC = vless, example.com, 443, username=2cae91b3-f85c-433b-88ee-a002b9ed6d61, tls=true, grpc=true, grpc-service-name=mygrpc'
+            );
+            expect(result).toContain(
+                'Proxy-XHTTP = vless, 1.2.3.4, 443, username=2cae91b3-f85c-433b-88ee-a002b9ed6d61, reality-public-key=PUBKEY, xhttp=true, xhttp-path=/xhttp'
+            );
         });
     });
 

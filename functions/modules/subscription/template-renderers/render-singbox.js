@@ -1,10 +1,7 @@
 import { urlsToClashProxies } from '../../../utils/url-to-clash.js';
 import { normalizeUnifiedTemplateModel } from '../template-model.js';
 import { buildSingboxDnsConfig, DNS_PROXY_GROUP, SINGBOX_CN_RULE_SET } from '../safe-dns.js';
-import {
-    getSingboxDnsRuleSet,
-    pinRemoteRuleUrl,
-} from '../builtin-rules-provider.js';
+import { getSingboxDnsRuleSet, pinRemoteRuleUrl } from '../builtin-rules-provider.js';
 import { SINGBOX_SNIFF_RULE } from '../sniffing-config.js';
 
 function sanitizeTag(value) {

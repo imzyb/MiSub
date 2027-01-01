@@ -26,7 +26,14 @@ vi.mock('../../functions/storage-adapter.js', async (importOriginal) => {
         StorageFactory: {
             ...actual.StorageFactory,
             getStorageType: vi.fn(async () => 'kv'),
-            createAdapter: vi.fn(() => ({ async get() { return null; }, async getAllProfiles() { return []; } })),
+            createAdapter: vi.fn(() => ({
+                async get() {
+                    return null;
+                },
+                async getAllProfiles() {
+                    return [];
+                },
+            })),
         },
     };
 });
@@ -47,9 +54,8 @@ describe('节点预览：返回数据来源标记', () => {
     });
 
     it('订阅组预览：handler 未标记时按实时拉取处理', async () => {
-        const { handleSubscriptionNodesRequest } = await import(
-            '../../functions/modules/subscription/preview-handler.js'
-        );
+        const { handleSubscriptionNodesRequest } =
+            await import('../../functions/modules/subscription/preview-handler.js');
         const response = await handleSubscriptionNodesRequest(request({ profileId: 'p1' }), {});
         const body = await response.json();
         expect(body.nodeSource).toBe('live');
@@ -63,9 +69,8 @@ describe('节点预览：返回数据来源标记', () => {
             stats: {},
             nodeSource: 'persistence',
         };
-        const { handleSubscriptionNodesRequest } = await import(
-            '../../functions/modules/subscription/preview-handler.js'
-        );
+        const { handleSubscriptionNodesRequest } =
+            await import('../../functions/modules/subscription/preview-handler.js');
         const response = await handleSubscriptionNodesRequest(request({ profileId: 'p1' }), {});
         const body = await response.json();
         expect(body.nodeSource).toBe('persistence');
@@ -79,9 +84,8 @@ describe('节点预览：返回数据来源标记', () => {
             stats: {},
             nodeSource: 'persistence',
         };
-        const { handleSubscriptionNodesRequest } = await import(
-            '../../functions/modules/subscription/preview-handler.js'
-        );
+        const { handleSubscriptionNodesRequest } =
+            await import('../../functions/modules/subscription/preview-handler.js');
         const response = await handleSubscriptionNodesRequest(
             request({ subscriptionId: 's1' }),
             {}

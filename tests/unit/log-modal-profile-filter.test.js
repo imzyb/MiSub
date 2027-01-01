@@ -6,9 +6,32 @@ import { createI18n } from '../../src/i18n/index.js';
 
 const state = vi.hoisted(() => ({
     logs: [
-        { id: 'a', profileId: 'p1', profileName: 'Same', clientIp: '1.1.1.1', timestamp: 1, status: 'success', userAgent: 'Clash' },
-        { id: 'b', profileId: 'p2', profileName: 'Same', clientIp: '2.2.2.2', timestamp: 2, status: 'success', userAgent: 'Clash' },
-        { id: 'c', profileName: 'Same', clientIp: '3.3.3.3', timestamp: 3, status: 'success', userAgent: 'Clash' },
+        {
+            id: 'a',
+            profileId: 'p1',
+            profileName: 'Same',
+            clientIp: '1.1.1.1',
+            timestamp: 1,
+            status: 'success',
+            userAgent: 'Clash',
+        },
+        {
+            id: 'b',
+            profileId: 'p2',
+            profileName: 'Same',
+            clientIp: '2.2.2.2',
+            timestamp: 2,
+            status: 'success',
+            userAgent: 'Clash',
+        },
+        {
+            id: 'c',
+            profileName: 'Same',
+            clientIp: '3.3.3.3',
+            timestamp: 3,
+            status: 'success',
+            userAgent: 'Clash',
+        },
     ],
 }));
 

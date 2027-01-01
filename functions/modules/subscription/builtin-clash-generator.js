@@ -29,7 +29,7 @@ import yaml from 'js-yaml';
 function cleanControlChars(str) {
     if (typeof str !== 'string') return str;
     // 移除控制字符，但保留换行(\n)、回车(\r)、制表符(\t)
-    // eslint-disable-next-line no-control-regex
+
     return str.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
 }
 

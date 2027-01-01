@@ -9,11 +9,11 @@
 const preloaded = new WeakSet();
 
 export function preloadModule(loader) {
-    if (typeof loader !== "function" || preloaded.has(loader)) return;
+    if (typeof loader !== 'function' || preloaded.has(loader)) return;
     preloaded.add(loader);
     try {
         const pending = loader();
-        if (pending && typeof pending.catch === "function") {
+        if (pending && typeof pending.catch === 'function') {
             pending.catch(() => preloaded.delete(loader));
         }
     } catch {

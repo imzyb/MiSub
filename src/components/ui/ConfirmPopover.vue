@@ -46,32 +46,32 @@
 <template>
     <Teleport to="body">
         <Transition name="popover">
-        <div
-            v-if="open"
-            ref="panelRef"
-            class="fixed rounded-xl border border-gray-200 bg-white p-3 text-left shadow-2xl ring-1 ring-black/5 dark:border-gray-700 dark:bg-gray-800 dark:ring-white/10"
-            :style="{ ...panelStyle, zIndex: 'var(--z-modal-popover)' }"
-            role="dialog"
-            :data-placement="placement"
-            @click.stop
-        >
-            <p class="text-xs leading-5 text-gray-600 dark:text-gray-300">{{ message }}</p>
-            <div class="mt-3 flex items-center justify-end gap-2">
-                <button
-                    type="button"
-                    class="cursor-pointer rounded-md px-2.5 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10"
-                    @click="emit('cancel')"
-                >
-                    {{ cancelText }}
-                </button>
-                <button
-                    type="button"
-                    class="cursor-pointer rounded-md bg-red-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-red-700"
-                    @click="emit('confirm')"
-                >
-                    {{ confirmText }}
-                </button>
-            </div>
+            <div
+                v-if="open"
+                ref="panelRef"
+                class="fixed rounded-xl border border-gray-200 bg-white p-3 text-left shadow-2xl ring-1 ring-black/5 dark:border-gray-700 dark:bg-gray-800 dark:ring-white/10"
+                :style="{ ...panelStyle, zIndex: 'var(--z-modal-popover)' }"
+                role="dialog"
+                :data-placement="placement"
+                @click.stop
+            >
+                <p class="text-xs leading-5 text-gray-600 dark:text-gray-300">{{ message }}</p>
+                <div class="mt-3 flex items-center justify-end gap-2">
+                    <button
+                        type="button"
+                        class="cursor-pointer rounded-md px-2.5 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10"
+                        @click="emit('cancel')"
+                    >
+                        {{ cancelText }}
+                    </button>
+                    <button
+                        type="button"
+                        class="cursor-pointer rounded-md bg-red-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-red-700"
+                        @click="emit('confirm')"
+                    >
+                        {{ confirmText }}
+                    </button>
+                </div>
             </div>
         </Transition>
     </Teleport>

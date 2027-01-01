@@ -18,15 +18,15 @@ export function selectCronSubscriptions(subscriptions = []) {
     const skipped = [];
 
     for (const sub of list) {
-        if (!sub || typeof sub.url !== "string") continue;
+        if (!sub || typeof sub.url !== 'string') continue;
         if (!/^https?:/i.test(sub.url)) continue;
         if (sub.enabled === false) continue;
 
         if (sub.autoUpdate === false) {
             skipped.push({
-                id: sub.id || "",
-                name: sub.name || "",
-                reason: "auto-update-disabled",
+                id: sub.id || '',
+                name: sub.name || '',
+                reason: 'auto-update-disabled',
             });
             continue;
         }

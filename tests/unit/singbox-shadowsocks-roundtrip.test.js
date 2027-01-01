@@ -107,15 +107,12 @@ describe('Sing-box Shadowsocks 参数保留', () => {
         expect(proxy.servername).toBeUndefined();
 
         const url = importOutbound(source);
-        const { generateBuiltinLoonConfig } = await import(
-            '../../functions/modules/subscription/builtin-loon-generator.js'
-        );
-        const { generateBuiltinQuanxConfig } = await import(
-            '../../functions/modules/subscription/builtin-quanx-generator.js'
-        );
-        const { generateBuiltinSurgeConfig } = await import(
-            '../../functions/modules/subscription/builtin-surge-generator.js'
-        );
+        const { generateBuiltinLoonConfig } =
+            await import('../../functions/modules/subscription/builtin-loon-generator.js');
+        const { generateBuiltinQuanxConfig } =
+            await import('../../functions/modules/subscription/builtin-quanx-generator.js');
+        const { generateBuiltinSurgeConfig } =
+            await import('../../functions/modules/subscription/builtin-surge-generator.js');
 
         const loon = generateBuiltinLoonConfig(url, { addFlagEmoji: false });
         expect(loon).toContain('obfs-name=tls');

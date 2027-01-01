@@ -78,7 +78,9 @@ describe('Built-in Sing-box generator', () => {
         const parsed = JSON.parse(result);
         const httpsNode = parsed.outbounds.find((outbound) => outbound.tag.endsWith('HttpsNode'));
         const socksNode = parsed.outbounds.find((outbound) => outbound.tag.endsWith('TlsSocks'));
-        const tlsHttpNode = parsed.outbounds.find((outbound) => outbound.tag.endsWith('TlsHttpNode'));
+        const tlsHttpNode = parsed.outbounds.find((outbound) =>
+            outbound.tag.endsWith('TlsHttpNode')
+        );
 
         expect(httpsNode?.tls?.enabled).toBe(true);
         expect(socksNode?.tls?.enabled).toBe(true);
@@ -370,7 +372,9 @@ describe('Built-in Sing-box generator：常见节点类型的字段映射', () =
         ]);
         const transportTypes = new Set(['http', 'ws', 'grpc', 'quic', 'httpupgrade']);
 
-        expect(nodeOutbounds.map((outbound) => outbound.tag.slice(outbound.tag.indexOf('Mix-'))).sort()).toEqual(
+        expect(
+            nodeOutbounds.map((outbound) => outbound.tag.slice(outbound.tag.indexOf('Mix-'))).sort()
+        ).toEqual(
             [
                 'Mix-Anytls',
                 'Mix-Grpc',

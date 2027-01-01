@@ -101,21 +101,26 @@ describe('节点持久化：启用即全量回填（内部接口链）', () => {
     });
 
     it('启用时创建全量任务并只处理一批，剩余通过内部接口继续', async () => {
-        const { startNodeBackfill, runNextBackfillBatch, BACKFILL_BATCH_SIZE } = await import(
-            '../../functions/services/node-persistence-service.js'
-        );
+        const { startNodeBackfill, runNextBackfillBatch, BACKFILL_BATCH_SIZE } =
+            await import('../../functions/services/node-persistence-service.js');
 
-        const started = await startNodeBackfill({ MISUB_DB: {} }, {
-            requestUrl: 'https://misub.example/api/settings',
-        });
+        const started = await startNodeBackfill(
+            { MISUB_DB: {} },
+            {
+                requestUrl: 'https://misub.example/api/settings',
+            }
+        );
         expect(started.started).toBe(true);
         expect(started.total).toBe(8);
         expect(started.state.pendingIds).toHaveLength(8);
 
-        const result = await runNextBackfillBatch({ MISUB_DB: {} }, {
-            requestUrl: 'https://misub.example/api/settings',
-            state: started.state,
-        });
+        const result = await runNextBackfillBatch(
+            { MISUB_DB: {} },
+            {
+                requestUrl: 'https://misub.example/api/settings',
+                state: started.state,
+            }
+        );
 
         expect(result.ran).toBe(BACKFILL_BATCH_SIZE);
         expect(result.done).toBe(false);
@@ -126,9 +131,8 @@ describe('节点持久化：启用即全量回填（内部接口链）', () => {
     });
 
     it('内部接口校验 token，错误 token 不会触发任何拉取', async () => {
-        const { handleInternalBackfillRequest, startNodeBackfill } = await import(
-            '../../functions/services/node-persistence-service.js'
-        );
+        const { handleInternalBackfillRequest, startNodeBackfill } =
+            await import('../../functions/services/node-persistence-service.js');
         await startNodeBackfill({ MISUB_DB: {} }, { requestUrl: 'https://misub.example/x' });
 
         const bad = await handleInternalBackfillRequest(
@@ -154,27 +158,26 @@ describe('节点持久化：启用即全量回填（内部接口链）', () => {
     });
 
     it('回填忽略 autoUpdate=false（这是初始化，不是自动刷新）', async () => {
-        state.subscriptions = [
-            { ...subs(1)[0], autoUpdate: false },
-        ];
-        const { startNodeBackfill, runNextBackfillBatch } = await import(
-            '../../functions/services/node-persistence-service.js'
-        );
+        state.subscriptions = [{ ...subs(1)[0], autoUpdate: false }];
+        const { startNodeBackfill, runNextBackfillBatch } =
+            await import('../../functions/services/node-persistence-service.js');
         const started = await startNodeBackfill({ MISUB_DB: {} }, { requestUrl: 'https://m/x' });
         expect(started.total).toBe(1);
 
-        const result = await runNextBackfillBatch({ MISUB_DB: {} }, {
-            requestUrl: 'https://m/x',
-            state: started.state,
-        });
+        const result = await runNextBackfillBatch(
+            { MISUB_DB: {} },
+            {
+                requestUrl: 'https://m/x',
+                state: started.state,
+            }
+        );
         expect(result.ran).toBe(1);
         expect(state.airportFetches).toHaveLength(1);
     });
 
     it('回填写回状态时不会覆盖批处理期间用户保存的设置', async () => {
-        const { startNodeBackfill, runNextBackfillBatch } = await import(
-            '../../functions/services/node-persistence-service.js'
-        );
+        const { startNodeBackfill, runNextBackfillBatch } =
+            await import('../../functions/services/node-persistence-service.js');
         state.subscriptions = subs(8);
         const started = await startNodeBackfill({ MISUB_DB: {} }, { requestUrl: 'https://m/x' });
 
@@ -201,9 +204,8 @@ describe('节点持久化：启用即全量回填（内部接口链）', () => {
 
     it('写回前重读设置失败时不写入，不会把其余设置清空', async () => {
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const { startNodeBackfill, runNextBackfillBatch } = await import(
-            '../../functions/services/node-persistence-service.js'
-        );
+        const { startNodeBackfill, runNextBackfillBatch } =
+            await import('../../functions/services/node-persistence-service.js');
         state.subscriptions = subs(8);
         state.settings = { ...state.settings, mytoken: 'user-token', FileName: '配置.yaml' };
         const started = await startNodeBackfill({ MISUB_DB: {} }, { requestUrl: 'https://m/x' });
@@ -230,9 +232,8 @@ describe('节点持久化：启用即全量回填（内部接口链）', () => {
     });
 
     it('同一订阅并发刷新时，后来者等到这次刷新的结果，而不是拿到没有 success 的「已跳过」', async () => {
-        const { refreshSubscriptionSnapshot } = await import(
-            '../../functions/services/node-persistence-service.js'
-        );
+        const { refreshSubscriptionSnapshot } =
+            await import('../../functions/services/node-persistence-service.js');
         let releaseFetch;
         globalThis.fetch = vi.fn(
             () =>

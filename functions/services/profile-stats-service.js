@@ -38,9 +38,7 @@ export async function clearProfileDownloadCounts(storageAdapter, scope = {}) {
     const deletions = [];
     for (const profile of targets) {
         if (!profile?.id) continue;
-        deletions.push(
-            storageAdapter.delete(`${PROFILE_DOWNLOAD_COUNT_PREFIX}${profile.id}`)
-        );
+        deletions.push(storageAdapter.delete(`${PROFILE_DOWNLOAD_COUNT_PREFIX}${profile.id}`));
         // 兼容历史形态：计数曾以 customId 为 key
         if (profile.customId) {
             deletions.push(

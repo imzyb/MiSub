@@ -7,8 +7,8 @@
      * 这个组件在导航刚开始时立刻画出顶部进度条，超过 threshold 毫秒仍未完成，
      * 再补一个居中的“正在加载”小胶囊，保证点击永远有即时反馈。
      */
-    import { computed, onUnmounted, ref, watch } from "vue";
-    import { useI18n } from "../../i18n/index.js";
+    import { computed, onUnmounted, ref, watch } from 'vue';
+    import { useI18n } from '../../i18n/index.js';
 
     const props = defineProps({
         active: { type: Boolean, default: false },
@@ -71,7 +71,7 @@
     onUnmounted(clearTimers);
 
     const barStyle = computed(() => ({
-        width: percent.value + "%",
+        width: percent.value + '%',
         opacity: percent.value >= 100 ? 0 : 1,
     }));
 </script>
@@ -95,10 +95,21 @@
             data-route-loading
         >
             <svg class="h-3.5 w-3.5 animate-spin text-indigo-500" fill="none" viewBox="0 0 24 24">
-                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-                <path class="opacity-80" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                <circle
+                    class="opacity-25"
+                    cx="12"
+                    cy="12"
+                    r="10"
+                    stroke="currentColor"
+                    stroke-width="4"
+                />
+                <path
+                    class="opacity-80"
+                    fill="currentColor"
+                    d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                />
             </svg>
-            {{ t("notices.routeLoading") }}
+            {{ t('notices.routeLoading') }}
         </div>
     </Transition>
 </template>

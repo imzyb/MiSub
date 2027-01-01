@@ -1,6 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Miniflare } from 'miniflare';
-import { D1NodeStore, ensureD1Schema, splitNodesIntoChunks } from '../../functions/storage-adapter.js';
+import {
+    D1NodeStore,
+    ensureD1Schema,
+    splitNodesIntoChunks,
+} from '../../functions/storage-adapter.js';
 import { refreshSubscriptionSnapshot } from '../../functions/services/node-persistence-service.js';
 
 const SUB = { id: 'sub-big', name: 'Big Airport', url: 'https://big.example/sub', enabled: true };
@@ -97,7 +101,10 @@ describe('节点快照分片（超大订阅）', () => {
                 .run();
         }
 
-        vi.stubGlobal('fetch', vi.fn(async () => new Response(small.join('\n'), { status: 200 })));
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response(small.join('\n'), { status: 200 }))
+        );
 
         const result = await refreshSubscriptionSnapshot(env, SUB);
         expect(result.success).toBe(true);
@@ -120,10 +127,16 @@ describe('节点快照分片（超大订阅）', () => {
         const db = await mf.getD1Database('DB');
         const env = { MISUB_DB: db };
         const nodes = makeNodes(6000, 'keep');
-        vi.stubGlobal('fetch', vi.fn(async () => new Response(nodes.join('\n'), { status: 200 })));
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response(nodes.join('\n'), { status: 200 }))
+        );
         await refreshSubscriptionSnapshot(env, SUB);
 
-        vi.stubGlobal('fetch', vi.fn(async () => new Response('Forbidden', { status: 403 })));
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response('Forbidden', { status: 403 }))
+        );
         const failed = await refreshSubscriptionSnapshot(env, SUB);
         expect(failed.success).toBe(false);
 

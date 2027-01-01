@@ -89,12 +89,18 @@ describe('createDisguiseResponse', () => {
                 env: {
                     MISUB_KV: {
                         async get() {
-                            return JSON.stringify({ disguise: { enabled: true, pageType: 'page' } });
+                            return JSON.stringify({
+                                disguise: { enabled: true, pageType: 'page' },
+                            });
                         },
                         async put() {},
                         async delete() {},
                     },
-                    ASSETS: { async fetch() { return new Response('asset'); } },
+                    ASSETS: {
+                        async fetch() {
+                            return new Response('asset');
+                        },
+                    },
                 },
                 next: vi.fn(async () => new Response('next')),
             });

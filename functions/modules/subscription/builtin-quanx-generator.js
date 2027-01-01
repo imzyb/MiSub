@@ -18,7 +18,7 @@ const ICON_REPO = 'https://raw.githubusercontent.com/Koolson/Qure/master/IconSet
 
 function cleanControlChars(str) {
     if (typeof str !== 'string') return str;
-    // eslint-disable-next-line no-control-regex
+
     return str.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
 }
 

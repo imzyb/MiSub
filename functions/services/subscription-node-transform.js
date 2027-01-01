@@ -64,7 +64,6 @@ export async function applySubscriptionTransforms(nodeUrls, sub, context = {}) {
     return processed;
 }
 
-
 function filterNodes(nodes, rules, mode = 'exclude') {
     if (!rules || !rules.hasRules) return nodes;
     const isInclude = mode === 'include';

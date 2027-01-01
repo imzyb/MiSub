@@ -25,7 +25,13 @@ const adapter = {
     async getAllSubscriptions() {
         return [
             { id: 'sub-1', name: 'A', url: 'https://a.example/sub', enabled: true },
-            { id: 'sub-2', name: 'B', url: 'https://b.example/sub', enabled: true, autoUpdate: false },
+            {
+                id: 'sub-2',
+                name: 'B',
+                url: 'https://b.example/sub',
+                enabled: true,
+                autoUpdate: false,
+            },
         ];
     },
     updateSubscriptionById: vi.fn(async (id, apply) => ({ id, ...apply({ id }) })),
@@ -60,9 +66,8 @@ describe('D1 节点持久化：刷新入口不应该重复请求机场', () => {
     });
 
     it('批量刷新走快照，尊重 autoUpdate=false，且不回写 subscriptions', async () => {
-        const { handleBatchUpdateNodesRequest } = await import(
-            '../../functions/modules/handlers/node-handler.js'
-        );
+        const { handleBatchUpdateNodesRequest } =
+            await import('../../functions/modules/handlers/node-handler.js');
         const request = new Request('https://misub.internal/api/batch_update_nodes', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -84,9 +89,8 @@ describe('D1 节点持久化：刷新入口不应该重复请求机场', () => {
     });
 
     it('单机场手动刷新走快照，只请求一次，且不回写 subscriptions', async () => {
-        const { handleNodeCountRequest } = await import(
-            '../../functions/modules/handlers/node-handler.js'
-        );
+        const { handleNodeCountRequest } =
+            await import('../../functions/modules/handlers/node-handler.js');
         const request = new Request('https://misub.internal/api/node_count', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
